@@ -8,7 +8,7 @@ declare(strict_types=1);
             <div class="flex items-center gap-4">
                 <span><strong class="text-slate-800"><?= e(APP_NAME) ?></strong> — <?= e(APP_SUBTITLE) ?></span>
                 <span class="hidden md:inline text-slate-700">|</span>
-                <span class="hidden md:inline font-mono font-semibold text-emerald-700">Arquitectura Multi-Tenant (Filtro estricto por empresa_id)</span>
+                <span class="hidden md:inline font-mono font-semibold text-emerald-700">Gestión Multi-Empresa (Datos aislados por cliente)</span>
             </div>
             <div class="font-mono text-slate-500">
                 v<?= e(APP_VERSION) ?> • PHP <?= e(PHP_VERSION) ?>
@@ -179,5 +179,44 @@ declare(strict_types=1);
     });
 </script>
 <?php endif; ?>
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const quickSearch = document.getElementById('sidebarQuickSearch');
+        const sidebarNav  = document.getElementById('sidebarNav');
+        const aside       = document.getElementById('appSidebar');
+        if (!quickSearch || !sidebarNav) return;
+
+        const norm = (str) => (str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+        const filtrarModulos = () => {
+            const q = norm(quickSearch.value.trim());
+            sidebarNav.querySelectorAll(':scope > div').forEach((grupo) => {
+                let visibles = 0;
+                grupo.querySelectorAll('li').forEach((item) => {
+                    const match = q === '' || norm(item.textContent).includes(q);
+                    item.classList.toggle('hidden', !match);
+                    if (match) visibles++;
+                });
+                grupo.classList.toggle('hidden', visibles === 0);
+            });
+        };
+
+        quickSearch.addEventListener('input', filtrarModulos);
+
+        document.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+                e.preventDefault();
+                if (aside && aside.classList.contains('sidebar-collapsed')) {
+                    aside.classList.remove('sidebar-collapsed');
+                }
+                quickSearch.focus();
+                quickSearch.select();
+            } else if (e.key === 'Escape' && document.activeElement === quickSearch && quickSearch.value !== '') {
+                quickSearch.value = '';
+                filtrarModulos();
+            }
+        });
+    });
+</script>
 </body>
 </html>

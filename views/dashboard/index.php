@@ -26,7 +26,7 @@ $escritorioStats= $m['escritorio'] ?? ['total_empresas' => 0, 'empresas_activas'
             <div class="flex items-center gap-2 text-xs font-mono text-emerald-700 uppercase tracking-wider">
                 <span>Escritorio Contable Multi-Empresa</span>
                 <span>•</span>
-                <span>Contexto Tenant ID #<?= (int)($emp['id'] ?? 0) ?></span>
+                <span>Empresa Activa #<?= (int)($emp['id'] ?? 0) ?></span>
             </div>
             <h1 class="text-2xl font-bold text-slate-900 tracking-tight mt-0.5">
                 Panel de Control Fiscal y Contable
@@ -126,6 +126,31 @@ $escritorioStats= $m['escritorio'] ?? ['total_empresas' => 0, 'empresas_activas'
                     <p class="mt-1 text-sm font-mono text-slate-800 truncate"><?= e($emp['telefono'] ?: 'Sin teléfono') ?></p>
                 </div>
             </div>
+        </div>
+
+        <!-- ACCIONES RÁPIDAS FRECUENTES -->
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">Acciones rápidas:</span>
+            <a href="<?= e(route_url('contabilidad', 'diario')) ?>"
+               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border border-slate-200 hover:border-emerald-300 transition-colors">
+                + Nuevo Asiento
+            </a>
+            <a href="<?= e(route_url('tributario', 'libros')) ?>"
+               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border border-slate-200 hover:border-emerald-300 transition-colors">
+                Libros IVA (Compras / Ventas)
+            </a>
+            <a href="<?= e(route_url('tributario', 'retenciones')) ?>"
+               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border border-slate-200 hover:border-emerald-300 transition-colors">
+                Emitir Retención IVA / ISLR
+            </a>
+            <a href="<?= e(route_url('bancos', 'conciliar')) ?>"
+               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border border-slate-200 hover:border-emerald-300 transition-colors">
+                Conciliar Banco
+            </a>
+            <a href="<?= e(route_url('nomina', 'index')) ?>"
+               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border border-slate-200 hover:border-emerald-300 transition-colors">
+                Calcular Nómina
+            </a>
         </div>
 
         <!-- TARJETAS KPI CONECTADAS A LA BASE DE DATOS (EMPRESA ACTIVA) -->

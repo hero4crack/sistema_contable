@@ -788,7 +788,8 @@
         const titulos = {
             comprobacion: 'BALANCE DE COMPROBACIÓN DE SUMAS Y SALDOS',
             resultados: 'ESTADO DE RESULTADOS (GANANCIAS Y PÉRDIDAS)',
-            general: 'BALANCE GENERAL (ESTADO DE SITUACIÓN FINANCIERA)'
+            general: 'BALANCE GENERAL (ESTADO DE SITUACIÓN FINANCIERA)',
+            situacion: 'ESTADO DE RESULTADO Y ESTADO DE SITUACIÓN FINANCIERA'
         };
         const lblMembrete = document.getElementById('tituloMembreteReporte');
         if (lblMembrete && titulos[tab]) {

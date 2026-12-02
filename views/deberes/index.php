@@ -62,6 +62,12 @@ $badges = [
                class="px-4 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-sm">
                 Imprimir Reporte Oficial
             </a>
+            <?php if ($puedeEditar && $tabActual === 'detalle'): ?>
+                <button type="button" onclick="abrirModalAgregarDeber()"
+                        class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm transition-colors">
+                    + Añadir Deber Formal
+                </button>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -203,6 +209,11 @@ $badges = [
                                                     class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 transition-colors">
                                                 Editar / Soporte
                                             </button>
+                                            <button type="button"
+                                                    onclick='quitarObligacion(<?= e(json_encode((string)$ob["codigo_obligacion"])) ?>, <?= e(json_encode((string)$ob["nombre_obligacion"])) ?>)'
+                                                    class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-colors">
+                                                Quitar
+                                            </button>
                                         </div>
                                     <?php endif; ?>
                                 </td>
@@ -254,7 +265,7 @@ $badges = [
                            class="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs">
                 </div>
                 <div class="sm:col-span-2">
-                    <label class="block text-xs font-medium text-slate-700 mb-1">Adjuntar Soporte (PDF, PNG, JPG — máx. 4 MB)</label>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">Adjuntar Soporte (PDF, PNG, JPG — máx. 16 MB)</label>
                     <input type="file" name="soporte" id="df_soporte" accept=".pdf,.png,.jpg,.jpeg,.webp"
                            class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-emerald-200 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-800">
                 </div>
@@ -309,6 +320,10 @@ $badges = [
     document.getElementById('formDeberFormal')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         try {
+            const archivo = document.getElementById('df_soporte')?.files?.[0];
+            if (archivo && archivo.size > 16 * 1024 * 1024) {
+                throw new Error('El soporte debe pesar máximo 16 MB.');
+            }
             const formData = new FormData(e.target);
             formData.append('csrf_token', CSRF);
             const res = await fetch(`${BASE_URL}/index.php?c=deberes&a=guardar`, {
@@ -325,5 +340,124 @@ $badges = [
             Swal.fire({ icon: 'error', title: 'Error', text: err.message });
         }
     });
+
+    window.abrirModalAgregarDeber = () => {
+        const m = document.getElementById('modalAgregarDeber');
+        if (!m) return;
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+    };
+    window.cerrarModalAgregarDeber = () => {
+        const m = document.getElementById('modalAgregarDeber');
+        if (!m) return;
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+    };
+
+    document.getElementById('formAgregarDeber')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+            const payload = Object.fromEntries(new FormData(e.target).entries());
+            const res = await fetch(`${BASE_URL}/index.php?c=deberes&a=agregar`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': CSRF },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) throw new Error(data.message || 'Error al añadir deber formal.');
+            cerrarModalAgregarDeber();
+            await Swal.fire({ icon: 'success', title: 'Deber Formal Añadido', text: data.message, timer: 1400, showConfirmButton: false });
+            window.location.reload();
+        } catch (err) {
+            Swal.fire({ icon: 'error', title: 'Error', text: err.message });
+        }
+    });
+
+    window.quitarObligacion = async (codigo, nombre) => {
+        const conf = await Swal.fire({
+            icon: 'warning',
+            title: '¿Quitar deber formal?',
+            text: `Se quitará "${nombre}" de la lista de esta empresa.`,
+            showCancelButton: true,
+            confirmButtonColor: '#e11d48',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: 'Sí, quitar',
+            cancelButtonText: 'Cancelar'
+        });
+        if (!conf.isConfirmed) return;
+
+        try {
+            const res = await fetch(`${BASE_URL}/index.php?c=deberes&a=quitar`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': CSRF },
+                body: JSON.stringify({ codigo_obligacion: codigo })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) throw new Error(data.message || 'No se pudo quitar el deber formal.');
+            await Swal.fire({ icon: 'success', title: 'Eliminado', text: data.message, timer: 1200, showConfirmButton: false });
+            window.location.reload();
+        } catch (err) {
+            Swal.fire({ icon: 'error', title: 'Error', text: err.message });
+        }
+    };
 })();
 </script>
+
+<?php if ($puedeEditar): ?>
+<!-- MODAL AÑADIR NUEVO DEBER FORMAL -->
+<div id="modalAgregarDeber" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 no-print">
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
+        <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+            <div>
+                <h3 class="text-base font-bold text-slate-900">Añadir Deber Formal</h3>
+                <p class="text-[11px] text-slate-500">Agrega una nueva obligación legal, municipal o parafiscal a esta empresa.</p>
+            </div>
+            <button type="button" onclick="cerrarModalAgregarDeber()" class="p-2 text-slate-500 hover:text-slate-900">✕</button>
+        </div>
+        <form id="formAgregarDeber" class="p-6 space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="sm:col-span-2">
+                    <label class="block text-xs font-medium text-slate-700 mb-1">Nombre del Deber Formal *</label>
+                    <input type="text" name="nombre_obligacion" required maxlength="120"
+                           placeholder="Ej: Definitiva SEMATPC / FAOV (BANAVIH)"
+                           class="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">Periodicidad *</label>
+                    <select name="periodicidad" class="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs">
+                        <option value="Mensual">Mensual</option>
+                        <option value="Trimestral">Trimestral</option>
+                        <option value="Anual">Anual</option>
+                        <option value="Quincenal">Quincenal</option>
+                        <option value="Trienio">Trienio</option>
+                        <option value="Única">Única</option>
+                        <option value="Fecha Específica">Fecha Específica</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">Estatus Inicial</label>
+                    <select name="estatus" class="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs">
+                        <option value="POR_VERIFICAR">Por Verificar</option>
+                        <option value="VIGENTE">Vigente / Renovado</option>
+                        <option value="PRONTO_VENCER">Pronto a Vencer</option>
+                        <option value="VENCIDO">Vencido</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">Próximo Vencimiento</label>
+                    <input type="date" name="fecha_vencimiento" class="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-mono">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">Observación</label>
+                    <input type="text" name="observacion" maxlength="255" placeholder="Organismo o detalle"
+                           class="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs">
+                </div>
+            </div>
+            <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
+                <button type="button" onclick="cerrarModalAgregarDeber()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-white border border-slate-300 text-slate-700">Cancelar</button>
+                <button type="submit" class="px-5 py-2 rounded-xl text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white">Añadir</button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>

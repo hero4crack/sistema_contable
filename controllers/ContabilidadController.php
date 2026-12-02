@@ -345,14 +345,21 @@ final class ContabilidadController extends Controller
 
         $fechaDesde = isset($_REQUEST['fecha_desde']) && $_REQUEST['fecha_desde'] !== '' ? trim((string)$_REQUEST['fecha_desde']) : $primerDiaPeriodo;
         $fechaHasta = isset($_REQUEST['fecha_hasta']) && $_REQUEST['fecha_hasta'] !== '' ? trim((string)$_REQUEST['fecha_hasta']) : $ultimoDiaPeriodo;
-        $tabActiva  = isset($_REQUEST['tab']) && in_array($_REQUEST['tab'], ['comprobacion', 'resultados', 'general'], true)
+        $tabActiva  = isset($_REQUEST['tab']) && in_array($_REQUEST['tab'], ['comprobacion', 'resultados', 'general', 'situacion'], true)
             ? (string)$_REQUEST['tab']
             : 'comprobacion';
 
         $asientoModel = new AsientoModel();
         $estados = $asientoModel->obtenerEstadosFinancieros($empresaId, $fechaDesde, $fechaHasta);
 
+        if (isset($_GET['export']) && $_GET['export'] === 'excel') {
+            $this->exportarEstadosExcel($empresaActiva, $estados, $fechaDesde, $fechaHasta);
+        }
+
         if (isset($_GET['export']) && $_GET['export'] === 'csv') {
+            if ($tabActiva === 'situacion') {
+                $this->exportarEstadosExcel($empresaActiva, $estados, $fechaDesde, $fechaHasta);
+            }
             $this->exportarEstadosCsv($empresaActiva, $estados, $tabActiva, $fechaDesde, $fechaHasta);
         }
 
@@ -386,7 +393,7 @@ final class ContabilidadController extends Controller
 
         $fechaDesde = isset($_GET['fecha_desde']) && $_GET['fecha_desde'] !== '' ? trim((string)$_GET['fecha_desde']) : $primerDiaPeriodo;
         $fechaHasta = isset($_GET['fecha_hasta']) && $_GET['fecha_hasta'] !== '' ? trim((string)$_GET['fecha_hasta']) : $ultimoDiaPeriodo;
-        $tabActiva  = isset($_GET['tab']) && in_array($_GET['tab'], ['comprobacion', 'resultados', 'general'], true)
+        $tabActiva  = isset($_GET['tab']) && in_array($_GET['tab'], ['comprobacion', 'resultados', 'general', 'situacion'], true)
             ? (string)$_GET['tab']
             : 'comprobacion';
 
@@ -573,6 +580,155 @@ final class ContabilidadController extends Controller
         }
 
         fclose($out);
+        exit;
+    }
+
+    /**
+     * Exporta Estado de Resultado + Estado de Situación Financiera en formato Excel (.xls)
+     * con columnas escalonadas lado a lado idéntico a la plantilla contable.
+     */
+    private function exportarEstadosExcel(array $empresa, array $estados, string $desde, string $hasta): never
+    {
+        $er = $estados['estado_resultados'] ?? [];
+        $bg = $estados['balance_general'] ?? [];
+
+        $activosCorrientes   = [];
+        $activosNoCorrientes = [];
+        $totalActCorr        = 0.0;
+        $totalActNoCorr      = 0.0;
+
+        foreach (($bg['activos'] ?? []) as $act) {
+            $cod = (string)($act['codigo'] ?? '');
+            $m   = (float)($act['monto'] ?? 0);
+            if (str_starts_with($cod, '1.1')) {
+                $activosCorrientes[] = $act;
+                $totalActCorr = round($totalActCorr + $m, 2);
+            } else {
+                $activosNoCorrientes[] = $act;
+                $totalActNoCorr = round($totalActNoCorr + $m, 2);
+            }
+        }
+
+        // Construir filas lado izquierdo (A, B, C, D) -> Estado de Resultado
+        $izq = [];
+        $izq[] = ['txt' => 'INGRESOS', 'style' => 'sec'];
+        foreach (($er['ingresos'] ?? []) as $row) {
+            $izq[] = ['txt' => (string)$row['nombre'], 'c' => (float)$row['monto']];
+        }
+        $izq[] = ['txt' => 'Total Ingresos', 'd' => (float)($er['total_ingresos'] ?? 0), 'style' => 'tot', 'align' => 'center'];
+        $izq[] = [];
+
+        $izq[] = ['txt' => 'COSTO DE VENTA', 'style' => 'sec'];
+        foreach (($er['costos'] ?? []) as $row) {
+            $izq[] = ['txt' => (string)$row['nombre'], 'c' => (float)$row['monto']];
+        }
+        $izq[] = ['txt' => 'Total Costo de Ventas', 'd' => (float)($er['total_costos'] ?? 0), 'style' => 'tot', 'align' => 'center'];
+        $izq[] = ['txt' => 'Utilidad Bruta en Ventas', 'd' => (float)($er['utilidad_bruta'] ?? 0), 'style' => 'bold', 'align' => 'center'];
+        $izq[] = [];
+
+        $izq[] = ['txt' => 'EGRESOS', 'style' => 'sec'];
+        foreach (($er['gastos'] ?? []) as $row) {
+            $izq[] = ['txt' => (string)$row['nombre'], 'c' => (float)$row['monto']];
+        }
+        $izq[] = ['txt' => 'Total de Gastos Generales', 'd' => (float)($er['total_gastos'] ?? 0), 'style' => 'tot', 'align' => 'center'];
+        $izq[] = [];
+        $izq[] = ['txt' => 'Utilidad del ejercicio', 'd' => (float)($er['resultado_neto'] ?? 0), 'style' => 'bold', 'align' => 'center'];
+
+        // Construir filas lado derecho (E, F, G, H, I) -> Estado de Situación Financiera
+        $der = [];
+        $der[] = ['txt' => 'ACTIVOS', 'style' => 'sec'];
+        $der[] = ['txt' => 'Activos Corrientes', 'style' => 'bold'];
+        foreach ($activosCorrientes as $row) {
+            $der[] = ['txt' => (string)$row['nombre'], 'g' => (float)$row['monto']];
+        }
+        $der[] = ['txt' => 'Total Activos Corrientes', 'h' => $totalActCorr, 'style' => 'subtot'];
+        $der[] = [];
+
+        $der[] = ['txt' => 'Activos no corrientes', 'style' => 'sec'];
+        foreach ($activosNoCorrientes as $row) {
+            $der[] = ['txt' => (string)$row['nombre'], 'g' => (float)$row['monto']];
+        }
+        $der[] = ['txt' => 'Total activos no corrientes', 'h' => $totalActNoCorr, 'style' => 'subtot'];
+        $der[] = ['txt' => 'TOTAL DE ACTIVOS', 'i' => (float)($bg['total_activos'] ?? 0), 'style' => 'grand', 'align' => 'center'];
+        $der[] = [];
+
+        $der[] = ['txt' => 'PASIVO Y PATRIMONIO', 'style' => 'bold'];
+        $der[] = ['txt' => 'Pasivo', 'style' => 'bold'];
+        foreach (($bg['pasivos'] ?? []) as $row) {
+            $der[] = ['txt' => (string)$row['nombre'], 'g' => (float)$row['monto']];
+        }
+        $der[] = ['txt' => 'Total Pasivo', 'h' => (float)($bg['total_pasivos'] ?? 0), 'style' => 'subtot'];
+        $der[] = [];
+
+        $der[] = ['txt' => 'Patrimonio', 'style' => 'bold'];
+        foreach (($bg['patrimonio'] ?? []) as $row) {
+            $der[] = ['txt' => (string)$row['nombre'], 'g' => (float)$row['monto']];
+        }
+        if (abs((float)($bg['resultado_ejercicios_anteriores'] ?? 0)) >= 0.005) {
+            $der[] = ['txt' => 'Utilidades no Distribuidas', 'g' => (float)$bg['resultado_ejercicios_anteriores']];
+        }
+        $der[] = ['txt' => 'Utilidad del ejercicio', 'g' => (float)($bg['resultado_ejercicio_actual'] ?? 0)];
+        $der[] = ['txt' => 'Total Patrimonio', 'h' => (float)($bg['total_patrimonio'] ?? 0), 'style' => 'subtot', 'align' => 'center'];
+        $der[] = ['txt' => 'TOTAL PASIVO Y PATRIMONIO', 'i' => (float)($bg['total_pasivo_patrimonio'] ?? 0), 'style' => 'grand', 'align' => 'center'];
+
+        $totalFilas = max(count($izq), count($der));
+        $desdeFmt   = date('d/m/Y', strtotime($desde));
+        $hastaFmt   = date('d/m/Y', strtotime($hasta));
+        $filename   = sprintf('Estado_Situacion_Financiera_%s_%s.xlsx', $empresa['rif'], $hasta);
+
+        $rows = [];
+        $rows[] = [
+            ['v' => mb_strtoupper((string)$empresa['razon_social']), 's' => 2, 't' => 's'],
+            null, null, null,
+            ['v' => mb_strtoupper((string)$empresa['razon_social']), 's' => 2, 't' => 's'],
+        ];
+        $rows[] = [
+            ['v' => 'ESTADO DE RESULTADO', 's' => 2, 't' => 's'],
+            null, null, null,
+            ['v' => 'ESTADO DE SITUACIÓN FINANCIERA', 's' => 2, 't' => 's'],
+        ];
+        $rows[] = [
+            ['v' => "DESDE EL {$desdeFmt} HASTA EL {$hastaFmt}", 's' => 2, 't' => 's'],
+            null, null, null,
+            ['v' => "AL {$hastaFmt}", 's' => 2, 't' => 's'],
+        ];
+        $rows[] = [];
+
+        for ($i = 0; $i < $totalFilas; $i++) {
+            $L = $izq[$i] ?? [];
+            $R = $der[$i] ?? [];
+            $lStyle = (string)($L['style'] ?? '');
+            $rStyle = (string)($R['style'] ?? '');
+
+            $lTxtStyle = $lStyle === 'sec' ? 15 : (in_array($lStyle, ['tot', 'bold'], true) ? (!empty($L['align']) ? 2 : 1) : 0);
+            $rTxtStyle = $rStyle === 'sec' ? 15 : (in_array($rStyle, ['subtot', 'bold', 'grand'], true) ? (!empty($R['align']) ? 2 : 1) : 0);
+
+            $dStyle = $lStyle === 'tot' ? 13 : ($lStyle === 'bold' ? 16 : 12);
+            $hStyle = $rStyle === 'subtot' ? 13 : 12;
+            $iStyle = $rStyle === 'grand' ? 14 : 12;
+
+            $rows[] = [
+                isset($L['txt']) ? ['v' => (string)$L['txt'], 's' => $lTxtStyle, 't' => 's'] : null,
+                isset($L['b']) ? ['v' => round((float)$L['b'], 2), 's' => 12, 't' => 'n'] : null,
+                isset($L['c']) ? ['v' => round((float)$L['c'], 2), 's' => 12, 't' => 'n'] : null,
+                isset($L['d']) ? ['v' => round((float)$L['d'], 2), 's' => $dStyle, 't' => 'n'] : null,
+                isset($R['txt']) ? ['v' => (string)$R['txt'], 's' => $rTxtStyle, 't' => 's'] : null,
+                null,
+                isset($R['g']) ? ['v' => round((float)$R['g'], 2), 's' => 12, 't' => 'n'] : null,
+                isset($R['h']) ? ['v' => round((float)$R['h'], 2), 's' => $hStyle, 't' => 'n'] : null,
+                isset($R['i']) ? ['v' => round((float)$R['i'], 2), 's' => $iStyle, 't' => 'n'] : null,
+            ];
+        }
+
+        $merges = ['A1:D1', 'E1:I1', 'A2:D2', 'E2:I2', 'A3:D3', 'E3:I3'];
+        $xlsx = \Core\SimpleXlsx::build('Estados Financieros', [34, 14, 15, 16, 36, 4, 15, 16, 17], $rows, $merges);
+
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header('Content-Length: ' . strlen($xlsx));
+        header('Pragma: no-cache');
+        header('Expires: 0');
+        echo $xlsx;
         exit;
     }
 }

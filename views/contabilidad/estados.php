@@ -39,6 +39,16 @@ $tab = $tabActiva ?? 'comprobacion';
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5">
+            <a href="<?= e(route_url('contabilidad', 'estados', [
+                   'fecha_desde' => $fechaDesde,
+                   'fecha_hasta' => $fechaHasta,
+                   'tab'         => 'situacion',
+                   'export'      => 'excel',
+               ])) ?>"
+               class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 transition-colors">
+                Descargar Excel (.xlsx)
+            </a>
+
             <a id="linkExportarEstadosCsv"
                href="<?= e(route_url('contabilidad', 'estados', [
                    'fecha_desde' => $fechaDesde,
@@ -91,6 +101,13 @@ $tab = $tabActiva ?? 'comprobacion';
                     onclick="window.JurisContabilidad.cambiarTabEstados('general')"
                     class="btn-tab-estado px-4 py-2 rounded-xl text-xs font-semibold transition-all border <?= $tab === 'general' ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100' ?>">
                 3. Balance General (Situación Financiera)
+            </button>
+
+            <button type="button"
+                    data-tab="situacion"
+                    onclick="window.JurisContabilidad.cambiarTabEstados('situacion')"
+                    class="btn-tab-estado px-4 py-2 rounded-xl text-xs font-semibold transition-all border <?= $tab === 'situacion' ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100' ?>">
+                4. Estado de Situación Financiera (Excel)
             </button>
         </div>
 
@@ -505,6 +522,195 @@ $tab = $tabActiva ?? 'comprobacion';
                 </div>
             </div>
 
+        </div>
+    </section>
+
+    <!-- =======================================================================
+         SECCIÓN 4: ESTADO DE RESULTADO + ESTADO DE SITUACIÓN FINANCIERA (EXCEL)
+    ======================================================================== -->
+    <section id="seccionEstado_situacion" class="seccion-estado <?= $tab === 'situacion' ? '' : 'hidden' ?> print-container">
+        <?php
+        $actCorr = [];
+        $actNoCorr = [];
+        $totActCorr = 0.0;
+        $totActNoCorr = 0.0;
+        foreach (($bg['activos'] ?? []) as $act) {
+            $m = (float)($act['monto'] ?? 0);
+            if (str_starts_with((string)($act['codigo'] ?? ''), '1.1')) {
+                $actCorr[] = $act;
+                $totActCorr = round($totActCorr + $m, 2);
+            } else {
+                $actNoCorr[] = $act;
+                $totActNoCorr = round($totActNoCorr + $m, 2);
+            }
+        }
+        $desdeFmt = date('d/m/Y', strtotime($fechaDesde));
+        $hastaFmt = date('d/m/Y', strtotime($fechaHasta));
+        ?>
+        <div class="rounded-2xl bg-white border border-slate-200 shadow-xl p-6 overflow-x-auto">
+            <div class="grid grid-cols-1 xl:grid-cols-2 gap-8 min-w-[900px]">
+                <!-- Izquierda: ESTADO DE RESULTADO -->
+                <div>
+                    <div class="text-center font-bold text-slate-900 mb-3 leading-snug">
+                        <p class="text-xs uppercase"><?= e((string)($emp['razon_social'] ?? '')) ?></p>
+                        <p class="text-xs uppercase">ESTADO DE RESULTADO</p>
+                        <p class="text-[11px] font-mono">DESDE EL <?= e($desdeFmt) ?> HASTA EL <?= e($hastaFmt) ?></p>
+                    </div>
+                    <table class="w-full text-xs border-collapse">
+                        <tbody class="divide-y divide-slate-100">
+                            <tr><td colspan="4" class="py-1 font-bold underline text-slate-900">INGRESOS</td></tr>
+                            <?php foreach (($er['ingresos'] ?? []) as $row): ?>
+                                <tr>
+                                    <td class="py-1 text-slate-800"><?= e($row['nombre']) ?></td>
+                                    <td class="w-24"></td>
+                                    <td class="w-28 py-1 text-right font-mono"><?= number_format((float)$row['monto'], 2, ',', '.') ?></td>
+                                    <td class="w-28"></td>
+                                </tr>
+                            <?php endforeach; ?>
+                            <tr class="font-bold">
+                                <td colspan="3" class="py-1 text-center text-slate-900">Total Ingresos</td>
+                                <td class="py-1 text-right font-mono border-t border-slate-800"><?= number_format((float)($er['total_ingresos'] ?? 0), 2, ',', '.') ?></td>
+                            </tr>
+
+                            <tr><td colspan="4" class="pt-3 pb-1 font-bold underline text-slate-900">COSTO DE VENTA</td></tr>
+                            <?php foreach (($er['costos'] ?? []) as $row): ?>
+                                <tr>
+                                    <td class="py-1 text-slate-800"><?= e($row['nombre']) ?></td>
+                                    <td class="w-24"></td>
+                                    <td class="py-1 text-right font-mono"><?= number_format((float)$row['monto'], 2, ',', '.') ?></td>
+                                    <td></td>
+                                </tr>
+                            <?php endforeach; ?>
+                            <tr class="font-bold">
+                                <td colspan="3" class="py-1 text-center text-slate-900">Total Costo de Ventas</td>
+                                <td class="py-1 text-right font-mono border-t border-slate-800"><?= number_format((float)($er['total_costos'] ?? 0), 2, ',', '.') ?></td>
+                            </tr>
+                            <tr class="font-bold bg-emerald-50/50">
+                                <td colspan="3" class="py-1 text-center text-slate-900">Utilidad Bruta en Ventas</td>
+                                <td class="py-1 text-right font-mono"><?= number_format((float)($er['utilidad_bruta'] ?? 0), 2, ',', '.') ?></td>
+                            </tr>
+
+                            <tr><td colspan="4" class="pt-3 pb-1 font-bold underline text-slate-900">EGRESOS</td></tr>
+                            <?php foreach (($er['gastos'] ?? []) as $row): ?>
+                                <tr>
+                                    <td class="py-1 text-slate-800"><?= e($row['nombre']) ?></td>
+                                    <td></td>
+                                    <td class="py-1 text-right font-mono"><?= number_format((float)$row['monto'], 2, ',', '.') ?></td>
+                                    <td></td>
+                                </tr>
+                            <?php endforeach; ?>
+                            <tr class="font-bold">
+                                <td colspan="3" class="py-1 text-center text-slate-900">Total de Gastos Generales</td>
+                                <td class="py-1 text-right font-mono border-t border-slate-800"><?= number_format((float)($er['total_gastos'] ?? 0), 2, ',', '.') ?></td>
+                            </tr>
+                            <tr class="font-bold bg-slate-100">
+                                <td colspan="3" class="py-1.5 text-center text-slate-900">Utilidad del ejercicio</td>
+                                <td class="py-1.5 text-right font-mono text-emerald-800"><?= number_format((float)($er['resultado_neto'] ?? 0), 2, ',', '.') ?></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Derecha: ESTADO DE SITUACIÓN FINANCIERA -->
+                <div>
+                    <div class="text-center font-bold text-slate-900 mb-3 leading-snug">
+                        <p class="text-xs uppercase"><?= e((string)($emp['razon_social'] ?? '')) ?></p>
+                        <p class="text-xs uppercase">ESTADO DE SITUACIÓN FINANCIERA</p>
+                        <p class="text-[11px] font-mono">AL <?= e($hastaFmt) ?></p>
+                    </div>
+                    <table class="w-full text-xs border-collapse">
+                        <tbody class="divide-y divide-slate-100">
+                            <tr><td colspan="4" class="py-1 font-bold underline text-slate-900">ACTIVOS</td></tr>
+                            <tr><td colspan="4" class="py-1 font-bold text-slate-900">Activos Corrientes</td></tr>
+                            <?php foreach ($actCorr as $row): ?>
+                                <tr>
+                                    <td class="py-1 text-slate-800"><?= e($row['nombre']) ?></td>
+                                    <td class="w-28 py-1 text-right font-mono"><?= number_format((float)$row['monto'], 2, ',', '.') ?></td>
+                                    <td class="w-28"></td>
+                                    <td class="w-28"></td>
+                                </tr>
+                            <?php endforeach; ?>
+                            <tr class="font-bold">
+                                <td class="py-1 text-slate-900">Total Activos Corrientes</td>
+                                <td></td>
+                                <td class="py-1 text-right font-mono border-t border-slate-800"><?= number_format($totActCorr, 2, ',', '.') ?></td>
+                                <td></td>
+                            </tr>
+
+                            <tr><td colspan="4" class="pt-3 pb-1 font-bold underline text-slate-900">Activos no corrientes</td></tr>
+                            <?php foreach ($actNoCorr as $row): ?>
+                                <tr>
+                                    <td class="py-1 text-slate-800"><?= e($row['nombre']) ?></td>
+                                    <td class="py-1 text-right font-mono"><?= number_format((float)$row['monto'], 2, ',', '.') ?></td>
+                                    <td></td>
+                                    <td></td>
+                                </tr>
+                            <?php endforeach; ?>
+                            <tr class="font-bold">
+                                <td class="py-1 text-slate-900">Total activos no corrientes</td>
+                                <td></td>
+                                <td class="py-1 text-right font-mono border-t border-slate-800"><?= number_format($totActNoCorr, 2, ',', '.') ?></td>
+                                <td></td>
+                            </tr>
+                            <tr class="font-bold bg-slate-50">
+                                <td colspan="3" class="py-1.5 text-center text-slate-900">TOTAL DE ACTIVOS</td>
+                                <td class="py-1.5 text-right font-mono border-t border-slate-900 border-b-4 border-double"><?= number_format((float)($bg['total_activos'] ?? 0), 2, ',', '.') ?></td>
+                            </tr>
+
+                            <tr><td colspan="4" class="pt-4 pb-1 font-bold text-slate-900">PASIVO Y PATRIMONIO</td></tr>
+                            <tr><td colspan="4" class="py-1 font-bold text-slate-900">Pasivo</td></tr>
+                            <?php foreach (($bg['pasivos'] ?? []) as $row): ?>
+                                <tr>
+                                    <td class="py-1 text-slate-800"><?= e($row['nombre']) ?></td>
+                                    <td class="py-1 text-right font-mono"><?= number_format((float)$row['monto'], 2, ',', '.') ?></td>
+                                    <td></td>
+                                    <td></td>
+                                </tr>
+                            <?php endforeach; ?>
+                            <tr class="font-bold">
+                                <td class="py-1 text-slate-900">Total Pasivo</td>
+                                <td></td>
+                                <td class="py-1 text-right font-mono border-t border-slate-800"><?= number_format((float)($bg['total_pasivos'] ?? 0), 2, ',', '.') ?></td>
+                                <td></td>
+                            </tr>
+
+                            <tr><td colspan="4" class="pt-3 pb-1 font-bold text-slate-900">Patrimonio</td></tr>
+                            <?php foreach (($bg['patrimonio'] ?? []) as $row): ?>
+                                <tr>
+                                    <td class="py-1 text-slate-800"><?= e($row['nombre']) ?></td>
+                                    <td class="py-1 text-right font-mono"><?= number_format((float)$row['monto'], 2, ',', '.') ?></td>
+                                    <td></td>
+                                    <td></td>
+                                </tr>
+                            <?php endforeach; ?>
+                            <?php if (abs((float)($bg['resultado_ejercicios_anteriores'] ?? 0)) >= 0.005): ?>
+                                <tr>
+                                    <td class="py-1 text-slate-800">Utilidades no Distribuidas</td>
+                                    <td class="py-1 text-right font-mono"><?= number_format((float)$bg['resultado_ejercicios_anteriores'], 2, ',', '.') ?></td>
+                                    <td></td>
+                                    <td></td>
+                                </tr>
+                            <?php endif; ?>
+                            <tr>
+                                <td class="py-1 text-slate-800">Utilidad del ejercicio</td>
+                                <td class="py-1 text-right font-mono"><?= number_format((float)($bg['resultado_ejercicio_actual'] ?? 0), 2, ',', '.') ?></td>
+                                <td></td>
+                                <td></td>
+                            </tr>
+                            <tr class="font-bold">
+                                <td class="py-1 text-center text-slate-900">Total Patrimonio</td>
+                                <td></td>
+                                <td class="py-1 text-right font-mono border-t border-slate-800"><?= number_format((float)($bg['total_patrimonio'] ?? 0), 2, ',', '.') ?></td>
+                                <td></td>
+                            </tr>
+                            <tr class="font-bold bg-slate-50">
+                                <td colspan="3" class="py-1.5 text-center text-slate-900">TOTAL PASIVO Y PATRIMONIO</td>
+                                <td class="py-1.5 text-right font-mono border-t border-slate-900 border-b-4 border-double"><?= number_format((float)($bg['total_pasivo_patrimonio'] ?? 0), 2, ',', '.') ?></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
         </div>
     </section>
 

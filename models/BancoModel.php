@@ -35,7 +35,8 @@ final class BancoModel
     public const TIPOS_MOVIMIENTO = [
         'Nota de Crédito / Depósito',
         'Transferencia Recibida',
-        'Nota de Débito / Comisión',
+        'Nota de Débito',
+        'Comisión Bancaria',
         'Transferencia Emitida',
         'Pago Móvil',
         'Cheque',
@@ -89,6 +90,8 @@ final class BancoModel
                 'Nota de Crédito / Depósito',
                 'Transferencia Recibida',
                 'Nota de Débito / Comisión',
+                'Nota de Débito',
+                'Comisión Bancaria',
                 'Transferencia Emitida',
                 'Pago Móvil',
                 'Cheque'
@@ -139,6 +142,12 @@ final class BancoModel
         $stmtCol = $this->db->query("SHOW COLUMNS FROM `movimientos_bancarios` LIKE 'beneficiario'");
         if (!$stmtCol->fetch()) {
             $this->db->exec("ALTER TABLE `movimientos_bancarios` ADD COLUMN `beneficiario` VARCHAR(150) NULL DEFAULT NULL AFTER `referencia`");
+        }
+
+        $stmtEnum = $this->db->query("SHOW COLUMNS FROM `movimientos_bancarios` LIKE 'tipo_movimiento'");
+        $colInfo  = $stmtEnum->fetch();
+        if ($colInfo && !str_contains((string)($colInfo['Type'] ?? ''), 'Comisión Bancaria')) {
+            $this->db->exec("ALTER TABLE `movimientos_bancarios` MODIFY COLUMN `tipo_movimiento` ENUM('Nota de Crédito / Depósito','Transferencia Recibida','Nota de Débito / Comisión','Nota de Débito','Comisión Bancaria','Transferencia Emitida','Pago Móvil','Cheque') NOT NULL DEFAULT 'Transferencia Recibida'");
         }
     }
 
@@ -662,8 +671,11 @@ final class BancoModel
             }
             return 'Nota de Crédito / Depósito';
         }
-        if (str_contains($descUpper, 'COMISION') || str_contains($descUpper, 'COMISIÓN') || str_contains($descUpper, 'ND') || str_contains($descUpper, 'ITF') || str_contains($descUpper, 'IGTF')) {
-            return 'Nota de Débito / Comisión';
+        if (str_contains($descUpper, 'COMISION') || str_contains($descUpper, 'COMISIÓN') || str_contains($descUpper, 'MANTENIMIENTO') || str_contains($descUpper, 'SMS') || str_contains($descUpper, 'ESTADO DE CUENTA')) {
+            return 'Comisión Bancaria';
+        }
+        if (str_contains($descUpper, 'ND') || str_contains($descUpper, 'ITF') || str_contains($descUpper, 'IGTF')) {
+            return 'Nota de Débito';
         }
         return 'Transferencia Emitida';
     }

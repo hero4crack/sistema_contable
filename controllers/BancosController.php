@@ -389,16 +389,19 @@ final class BancosController extends Controller
         }
 
         $cuentaSeleccionada = $cuentaId > 0 ? $bancoModel->obtenerCuentaPorId($cuentaId, $empresaId) : null;
-        $movimientosBanco   = [];
-        $movimientosLibro   = [];
-        $saldoBanco         = 0.00;
-        $saldoLibros        = 0.00;
-        $conciliacionActual = null;
+        $movimientosBanco     = [];
+        $movimientosLibro     = [];
+        $saldoBanco           = 0.00;
+        $saldoAnteriorPeriodo = 0.00;
+        $saldoLibros          = 0.00;
+        $conciliacionActual   = null;
 
         if ($cuentaSeleccionada) {
-            $movimientosBanco   = $bancoModel->listarMovimientos($empresaId, (int)$cuentaSeleccionada['id'], $periodo);
-            $saldoBanco         = $bancoModel->calcularSaldoBancoAlCierrePeriodo($empresaId, (int)$cuentaSeleccionada['id'], $periodo);
-            $librosData         = $bancoModel->obtenerMovimientosLibros(
+            $periodoAnterior      = date('Y-m', strtotime($periodo . '-01 -1 month'));
+            $saldoAnteriorPeriodo = $bancoModel->calcularSaldoBancoAlCierrePeriodo($empresaId, (int)$cuentaSeleccionada['id'], $periodoAnterior);
+            $movimientosBanco     = $bancoModel->listarMovimientos($empresaId, (int)$cuentaSeleccionada['id'], $periodo);
+            $saldoBanco           = $bancoModel->calcularSaldoBancoAlCierrePeriodo($empresaId, (int)$cuentaSeleccionada['id'], $periodo);
+            $librosData           = $bancoModel->obtenerMovimientosLibros(
                 $empresaId,
                 !empty($cuentaSeleccionada['cuenta_contable_id']) ? (int)$cuentaSeleccionada['cuenta_contable_id'] : null,
                 $periodo
@@ -416,12 +419,14 @@ final class BancosController extends Controller
             'cuentas'                 => $cuentas,
             'cuentaSeleccionada'      => $cuentaSeleccionada,
             'periodo'                 => $periodo,
+            'saldoAnteriorPeriodo'    => $saldoAnteriorPeriodo,
             'movimientosBanco'        => $movimientosBanco,
             'movimientosLibro'        => $movimientosLibro,
             'saldoBanco'              => $saldoBanco,
             'saldoLibros'             => $saldoLibros,
             'conciliacionActual'      => $conciliacionActual,
             'historialConciliaciones' => $historialConciliaciones,
+            'tiposMovimiento'         => BancoModel::TIPOS_MOVIMIENTO,
         ]);
     }
 
@@ -575,6 +580,258 @@ final class BancosController extends Controller
             'saldoLibros'          => $conciliacion ? (float)$conciliacion['saldo_segun_libros'] : (float)$librosData['saldo_libros'],
             'conciliacion'         => $conciliacion,
         ], false);
+    }
+
+    public function conciliacionCsv(): void
+    {
+        $this->requireAuth();
+        $empresaId = $this->requireEmpresaActiva();
+
+        $empresaModel = new EmpresaModel();
+        $empresa      = $empresaModel->obtenerPorId($empresaId);
+        $bancoModel   = new BancoModel();
+
+        $cuentaId = (int)($_GET['cuenta_id'] ?? 0);
+        $periodo  = trim((string)($_GET['periodo'] ?? ($empresa['periodo_fiscal_activo'] ?? date('Y-m'))));
+        if (!preg_match('/^\d{4}-\d{2}$/', $periodo)) {
+            $periodo = date('Y-m');
+        }
+
+        $cuenta = $bancoModel->obtenerCuentaPorId($cuentaId, $empresaId);
+        if (!$cuenta) {
+            http_response_code(404);
+            exit('Cuenta bancaria no encontrada.');
+        }
+
+        $periodoAnterior      = date('Y-m', strtotime($periodo . '-01 -1 month'));
+        $saldoAnteriorPeriodo = $bancoModel->calcularSaldoBancoAlCierrePeriodo($empresaId, $cuentaId, $periodoAnterior);
+        $movimientosBanco     = array_reverse($bancoModel->listarMovimientos($empresaId, $cuentaId, $periodo));
+        $saldoBancoCalc       = $bancoModel->calcularSaldoBancoAlCierrePeriodo($empresaId, $cuentaId, $periodo);
+        $librosData           = $bancoModel->obtenerMovimientosLibros(
+            $empresaId,
+            !empty($cuenta['cuenta_contable_id']) ? (int)$cuenta['cuenta_contable_id'] : null,
+            $periodo
+        );
+        $conciliacion = $bancoModel->obtenerConciliacion($empresaId, $cuentaId, $periodo);
+
+        $saldoBancoFinal  = $conciliacion ? (float)$conciliacion['saldo_segun_banco'] : $saldoBancoCalc;
+        $saldoLibrosFinal = $conciliacion ? (float)$conciliacion['saldo_segun_libros'] : (float)$librosData['saldo_libros'];
+        $depTrans         = (float)($conciliacion['depositos_en_transito'] ?? 0);
+        $cheqTrans        = (float)($conciliacion['cheques_en_transito'] ?? 0);
+        $transito         = round($depTrans - $cheqTrans, 2);
+
+        $fechaCierreMes = date('d/m/Y', strtotime(date('Y-m-t', strtotime($periodo . '-01'))));
+        $fechaCierreAnt = date('d/m/Y', strtotime($periodo . '-01 -1 day'));
+
+        $bancoTitulo = mb_strtoupper(trim((string)($cuenta['banco_nombre'] ?? '')));
+        if ($bancoTitulo !== '' && !str_starts_with($bancoTitulo, 'BANCO')) {
+            $bancoTitulo = 'BANCO ' . $bancoTitulo;
+        }
+
+        $nombreArchivo = 'conciliacion_' . preg_replace('/[^A-Za-z0-9_-]/', '', (string)$cuenta['banco_nombre']) . "_{$periodo}.csv";
+
+        header('Content-Type: text/csv; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="' . $nombreArchivo . '"');
+        header('Pragma: no-cache');
+        header('Expires: 0');
+
+        $out = fopen('php://output', 'wb');
+        if ($out === false) {
+            exit;
+        }
+        fwrite($out, "\xEF\xBB\xBF");
+
+        fputcsv($out, [(string)($empresa['razon_social'] ?? ''), '', '', '', '', '', ''], ';');
+        fputcsv($out, ['RIF: ' . (string)($empresa['rif'] ?? ''), '', '', '', '', '', ''], ';');
+        fputcsv($out, [$bancoTitulo, '', '', '', '', '', ''], ';');
+        fputcsv($out, ['Conciliacion ', '', '', '', '', '', ''], ';');
+        fputcsv($out, ['AL ' . $fechaCierreMes, '', '', '', '', '', ''], ';');
+        fputcsv($out, ['', '', '', '', '', '', ''], ';');
+        fputcsv($out, ['Nroº', 'Fecha', 'REF.', 'Descripcion', 'Debe', 'Haber', 'Saldo'], ';');
+
+        $saldoCorrido = (float)$saldoAnteriorPeriodo;
+        fputcsv($out, ['-', '', '', 'Saldo al ' . $fechaCierreAnt, '0,00', '0,00', number_format($saldoCorrido, 2, ',', '')], ';');
+
+        foreach ($movimientosBanco as $idx => $m) {
+            $debe  = (float)$m['monto_debe'];
+            $haber = (float)$m['monto_haber'];
+            $saldoCorrido = round($saldoCorrido + $debe - $haber, 2);
+
+            fputcsv($out, [
+                $idx + 1,
+                date('d/m/Y', strtotime((string)$m['fecha_operacion'])),
+                (string)($m['referencia'] ?? ''),
+                (string)($m['descripcion'] ?? ''),
+                number_format($debe, 2, ',', ''),
+                number_format($haber, 2, ',', ''),
+                number_format($saldoCorrido, 2, ',', ''),
+            ], ';');
+        }
+
+        fputcsv($out, ['', '', '', '', '', '', number_format($saldoCorrido, 2, ',', '')], ';');
+        fputcsv($out, ['', '', '', '', '', '', ''], ';');
+        fputcsv($out, ['', '', '', '', '', '', ''], ';');
+        fputcsv($out, ['', '', '', '', number_format($saldoLibrosFinal, 2, ',', ''), 'Libro Banco', ''], ';');
+        fputcsv($out, ['', '', '', '', number_format($saldoBancoFinal, 2, ',', ''), 'Banco', ''], ';');
+        fputcsv($out, ['', '', '', '', number_format($transito, 2, ',', ''), 'Transito', ''], ';');
+        fputcsv($out, ['', '', '', '', '', '', ''], ';');
+        fputcsv($out, ['', '', '', '', '', '', ''], ';');
+        fputcsv($out, ['', '', '', '', '', '', ''], ';');
+        fputcsv($out, ['Elaborado Por: ', '', '', '', 'Revisado y Aprobado: ', '', ''], ';');
+        fputcsv($out, ['', '', '', '', '', '', ''], ';');
+        fputcsv($out, ['', '', '', '', '', '', ''], ';');
+        fputcsv($out, ['', '', 'Contabilizado Por : ', '', '', '', ''], ';');
+
+        fclose($out);
+        exit;
+    }
+
+    public function conciliacionExcel(): void
+    {
+        $this->requireAuth();
+        $empresaId = $this->requireEmpresaActiva();
+
+        $empresaModel = new EmpresaModel();
+        $empresa      = $empresaModel->obtenerPorId($empresaId);
+        $bancoModel   = new BancoModel();
+
+        $cuentaId = (int)($_GET['cuenta_id'] ?? 0);
+        $periodo  = trim((string)($_GET['periodo'] ?? ($empresa['periodo_fiscal_activo'] ?? date('Y-m'))));
+        if (!preg_match('/^\d{4}-\d{2}$/', $periodo)) {
+            $periodo = date('Y-m');
+        }
+
+        $cuenta = $bancoModel->obtenerCuentaPorId($cuentaId, $empresaId);
+        if (!$cuenta) {
+            http_response_code(404);
+            exit('Cuenta bancaria no encontrada.');
+        }
+
+        $periodoAnterior      = date('Y-m', strtotime($periodo . '-01 -1 month'));
+        $saldoAnteriorPeriodo = $bancoModel->calcularSaldoBancoAlCierrePeriodo($empresaId, $cuentaId, $periodoAnterior);
+        $movimientosBanco     = array_reverse($bancoModel->listarMovimientos($empresaId, $cuentaId, $periodo));
+        $saldoBancoCalc       = $bancoModel->calcularSaldoBancoAlCierrePeriodo($empresaId, $cuentaId, $periodo);
+        $librosData           = $bancoModel->obtenerMovimientosLibros(
+            $empresaId,
+            !empty($cuenta['cuenta_contable_id']) ? (int)$cuenta['cuenta_contable_id'] : null,
+            $periodo
+        );
+        $conciliacion = $bancoModel->obtenerConciliacion($empresaId, $cuentaId, $periodo);
+
+        $saldoBancoFinal  = $conciliacion ? (float)$conciliacion['saldo_segun_banco'] : $saldoBancoCalc;
+        $saldoLibrosFinal = $conciliacion ? (float)$conciliacion['saldo_segun_libros'] : (float)$librosData['saldo_libros'];
+        $depTrans         = (float)($conciliacion['depositos_en_transito'] ?? 0);
+        $cheqTrans        = (float)($conciliacion['cheques_en_transito'] ?? 0);
+        $transito         = round($depTrans - $cheqTrans, 2);
+
+        $fechaCierreMes = date('d/m/Y', strtotime(date('Y-m-t', strtotime($periodo . '-01'))));
+        $fechaCierreAnt = date('d/m/Y', strtotime($periodo . '-01 -1 day'));
+
+        $bancoTitulo = mb_strtoupper(trim((string)($cuenta['banco_nombre'] ?? '')));
+        if ($bancoTitulo !== '' && !str_starts_with($bancoTitulo, 'BANCO')) {
+            $bancoTitulo = 'BANCO ' . $bancoTitulo;
+        }
+
+        $nombreArchivo = 'conciliacion_' . preg_replace('/[^A-Za-z0-9_-]/', '', (string)$cuenta['banco_nombre']) . "_{$periodo}.xlsx";
+
+        $rows = [];
+        $rows[] = [['v' => (string)($empresa['razon_social'] ?? ''), 's' => 1, 't' => 's']];
+        $rows[] = [['v' => 'RIF: ' . (string)($empresa['rif'] ?? ''), 's' => 1, 't' => 's']];
+        $rows[] = [['v' => $bancoTitulo, 's' => 1, 't' => 's']];
+        $rows[] = [['v' => 'Conciliacion', 's' => 1, 't' => 's']];
+        $rows[] = [['v' => 'AL ' . $fechaCierreMes, 's' => 1, 't' => 's']];
+        $rows[] = [];
+        $rows[] = [
+            ['v' => 'Nroº', 's' => 3, 't' => 's'],
+            ['v' => 'Fecha', 's' => 3, 't' => 's'],
+            ['v' => 'REF.', 's' => 3, 't' => 's'],
+            ['v' => 'Descripcion', 's' => 3, 't' => 's'],
+            ['v' => 'Debe', 's' => 3, 't' => 's'],
+            ['v' => 'Haber', 's' => 3, 't' => 's'],
+            ['v' => 'Saldo', 's' => 3, 't' => 's'],
+        ];
+
+        $saldoCorrido = (float)$saldoAnteriorPeriodo;
+        $rows[] = [
+            ['v' => '-', 's' => 5, 't' => 's'],
+            ['v' => '', 's' => 4, 't' => 's'],
+            ['v' => '', 's' => 4, 't' => 's'],
+            ['v' => 'Saldo al ' . $fechaCierreAnt, 's' => 4, 't' => 's'],
+            ['v' => 0, 's' => 6, 't' => 'n'],
+            ['v' => 0, 's' => 6, 't' => 'n'],
+            ['v' => round($saldoCorrido, 2), 's' => 7, 't' => 'n'],
+        ];
+
+        foreach ($movimientosBanco as $idx => $m) {
+            $debe  = (float)$m['monto_debe'];
+            $haber = (float)$m['monto_haber'];
+            $saldoCorrido = round($saldoCorrido + $debe - $haber, 2);
+
+            $rows[] = [
+                ['v' => $idx + 1, 's' => 5, 't' => 'n'],
+                ['v' => date('d/m/Y', strtotime((string)$m['fecha_operacion'])), 's' => 5, 't' => 's'],
+                ['v' => (string)($m['referencia'] ?? ''), 's' => 4, 't' => 's'],
+                ['v' => (string)($m['descripcion'] ?? ''), 's' => 4, 't' => 's'],
+                ['v' => round($debe, 2), 's' => 6, 't' => 'n'],
+                ['v' => round($haber, 2), 's' => 6, 't' => 'n'],
+                ['v' => round($saldoCorrido, 2), 's' => 7, 't' => 'n'],
+            ];
+        }
+
+        $rows[] = [
+            ['v' => '', 's' => 4, 't' => 's'],
+            ['v' => '', 's' => 4, 't' => 's'],
+            ['v' => '', 's' => 4, 't' => 's'],
+            ['v' => '', 's' => 4, 't' => 's'],
+            ['v' => '', 's' => 4, 't' => 's'],
+            ['v' => 'Saldo Final:', 's' => 9, 't' => 's'],
+            ['v' => round($saldoCorrido, 2), 's' => 8, 't' => 'n'],
+        ];
+
+        $rows[] = [];
+        $rows[] = [];
+        $rows[] = [null, null, null, null, ['v' => round($saldoLibrosFinal, 2), 's' => 7, 't' => 'n'], ['v' => 'Libro Banco', 's' => 17, 't' => 's']];
+        $rows[] = [null, null, null, null, ['v' => round($saldoBancoFinal, 2), 's' => 7, 't' => 'n'], ['v' => 'Banco', 's' => 17, 't' => 's']];
+        $rows[] = [null, null, null, null, ['v' => round($transito, 2), 's' => 7, 't' => 'n'], ['v' => 'Transito', 's' => 17, 't' => 's']];
+        $rows[] = [];
+        $rows[] = [];
+        $rows[] = [
+            ['v' => 'Elaborado Por:', 's' => 10, 't' => 's'],
+            ['v' => '', 's' => 10, 't' => 's'],
+            ['v' => '', 's' => 10, 't' => 's'],
+            null,
+            ['v' => 'Revisado y Aprobado:', 's' => 10, 't' => 's'],
+            ['v' => '', 's' => 10, 't' => 's'],
+            ['v' => '', 's' => 10, 't' => 's'],
+        ];
+        $rows[] = [];
+        $rows[] = [];
+        $rows[] = [
+            null,
+            null,
+            ['v' => 'Contabilizado Por :', 's' => 11, 't' => 's'],
+            ['v' => '', 's' => 11, 't' => 's'],
+            ['v' => '', 's' => 11, 't' => 's'],
+        ];
+
+        $firma1Row = count($rows) - 3;
+        $firma2Row = count($rows);
+        $merges = [
+            'A1:G1', 'A2:G2', 'A3:G3', 'A4:G4', 'A5:G5',
+            "A{$firma1Row}:C{$firma1Row}",
+            "E{$firma1Row}:G{$firma1Row}",
+            "C{$firma2Row}:E{$firma2Row}",
+        ];
+
+        $xlsx = \Core\SimpleXlsx::build('Conciliacion', [7, 13, 15, 38, 15, 15, 16], $rows, $merges);
+
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment; filename="' . $nombreArchivo . '"');
+        header('Content-Length: ' . strlen($xlsx));
+        header('Pragma: no-cache');
+        header('Expires: 0');
+        echo $xlsx;
+        exit;
     }
 
     private function normalizarFechaCsv(string $raw): ?string

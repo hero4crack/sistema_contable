@@ -60,6 +60,10 @@ $fechaCierreAnt   = date('d/m/Y', strtotime($periodo . '-01 -1 day'));
                class="px-3 py-1.5 text-xs font-semibold border <?= $esExcel ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-300' ?>">
                 Formato Auxiliar (Estilo Excel)
             </a>
+            <a href="<?= e(route_url('bancos', 'conciliacionExcel', ['cuenta_id' => $cuenta['id'], 'periodo' => $periodo])) ?>"
+               class="px-3 py-1.5 text-xs font-semibold border bg-white hover:bg-emerald-50 text-emerald-800 border-emerald-300">
+                Descargar Excel (.xlsx)
+            </a>
             <button type="button" onclick="window.print()"
                     class="px-4 py-1.5 text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white">
                 Imprimir / PDF
@@ -72,11 +76,22 @@ $fechaCierreAnt   = date('d/m/Y', strtotime($periodo . '-01 -1 day'));
     </div>
 
     <div class="hoja-conciliacion max-w-5xl mx-auto bg-white border border-slate-300 shadow-lg p-7 text-xs space-y-5">
-        <?php
-        $tituloReporte    = $esExcel ? ('CONCILIACIÓN BANCARIA AL ' . $fechaCierreMes) : 'CONCILIACIÓN BANCARIA MENSUAL';
-        $subtituloPeriodo = 'Banco: ' . (string)$cuenta['banco_nombre'] . ' • Cuenta: ' . (string)$cuenta['numero_cuenta'];
-        require ROOT_PATH . '/views/layouts/membrete_reporte.php';
-        ?>
+        <?php if ($esExcel): ?>
+            <!-- Encabezado exacto estilo plantilla Excel -->
+            <div class="space-y-0.5 border-b border-slate-300 pb-3 leading-snug">
+                <h2 class="text-sm font-bold uppercase text-slate-900"><?= e((string)($emp['razon_social'] ?? '')) ?></h2>
+                <p class="font-mono font-semibold text-xs text-slate-800">RIF: <?= e((string)($emp['rif'] ?? '')) ?></p>
+                <p class="font-bold uppercase text-xs text-slate-900">BANCO <?= e(mb_strtoupper((string)$cuenta['banco_nombre'])) ?></p>
+                <p class="font-semibold text-xs text-slate-800">Conciliación</p>
+                <p class="font-mono font-bold text-xs text-slate-900">AL <?= e($fechaCierreMes) ?></p>
+            </div>
+        <?php else: ?>
+            <?php
+            $tituloReporte    = 'CONCILIACIÓN BANCARIA MENSUAL';
+            $subtituloPeriodo = 'Banco: ' . (string)$cuenta['banco_nombre'] . ' (' . (string)$cuenta['codigo_sudeban'] . ') • Cuenta ' . (string)$cuenta['tipo_cuenta'] . ' (' . (string)$cuenta['moneda'] . '): ' . (string)$cuenta['numero_cuenta'] . ' • Estatus: ' . strtoupper((string)($conciliacion['estatus'] ?? 'Borrador'));
+            require ROOT_PATH . '/views/layouts/membrete_reporte.php';
+            ?>
+        <?php endif; ?>
 
         <?php if ($esExcel): ?>
             <!-- ================================================================= -->
@@ -85,14 +100,13 @@ $fechaCierreAnt   = date('d/m/Y', strtotime($periodo . '-01 -1 day'));
             <table class="tabla-excel">
                 <thead class="bg-slate-200 uppercase font-bold">
                     <tr>
-                        <th class="text-center" style="width:32px;">Nro°</th>
-                        <th style="width:72px;">Fecha</th>
-                        <th>Beneficiario</th>
-                        <th style="width:85px;">Ref.</th>
+                        <th class="text-center" style="width:42px;">Nroº</th>
+                        <th style="width:74px;">Fecha</th>
+                        <th style="width:95px;">REF.</th>
                         <th>Descripción</th>
-                        <th class="text-right" style="width:85px;">Debe</th>
-                        <th class="text-right" style="width:85px;">Haber</th>
-                        <th class="text-right" style="width:95px;">Saldo</th>
+                        <th class="text-right" style="width:92px;">Debe (Entrada)</th>
+                        <th class="text-right" style="width:92px;">Haber (Salida)</th>
+                        <th class="text-right" style="width:100px;">Saldo</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -100,7 +114,6 @@ $fechaCierreAnt   = date('d/m/Y', strtotime($periodo . '-01 -1 day'));
                     <tr class="bg-slate-50 font-semibold">
                         <td class="text-center font-mono">-</td>
                         <td class="font-mono"></td>
-                        <td></td>
                         <td></td>
                         <td>Saldo al <?= e($fechaCierreAnt) ?></td>
                         <td class="text-right font-mono">0,00</td>
@@ -114,20 +127,19 @@ $fechaCierreAnt   = date('d/m/Y', strtotime($periodo . '-01 -1 day'));
                         $saldoCorrido = round($saldoCorrido + $debe - $haber, 2);
                         ?>
                         <tr>
-                            <td class="text-center font-mono"><?= $idx + 1 ?></td>
-                            <td class="font-mono"><?= e(date('d/m/Y', strtotime((string)$m['fecha_operacion']))) ?></td>
-                            <td><?= e($m['beneficiario'] ?: '—') ?></td>
+                            <td class="text-center font-mono font-semibold"><?= $idx + 1 ?></td>
+                            <td class="font-mono whitespace-nowrap"><?= e(date('d/m/Y', strtotime((string)$m['fecha_operacion']))) ?></td>
                             <td class="font-mono"><?= e($m['referencia']) ?></td>
                             <td><?= e($m['descripcion']) ?></td>
-                            <td class="text-right font-mono"><?= $debe > 0 ? number_format($debe, 2, ',', '.') : '' ?></td>
-                            <td class="text-right font-mono"><?= $haber > 0 ? number_format($haber, 2, ',', '.') : '' ?></td>
+                            <td class="text-right font-mono"><?= number_format($debe, 2, ',', '.') ?></td>
+                            <td class="text-right font-mono"><?= number_format($haber, 2, ',', '.') ?></td>
                             <td class="text-right font-mono font-bold"><?= number_format($saldoCorrido, 2, ',', '.') ?></td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>
                 <tfoot class="bg-slate-100 font-mono font-bold">
                     <tr>
-                        <td colspan="7" class="text-right uppercase font-sans">Saldo Final del Período:</td>
+                        <td colspan="6" class="text-right uppercase font-sans">Saldo Final:</td>
                         <td class="text-right"><?= e($simbolo . number_format($saldoCorrido, 2, ',', '.')) ?></td>
                     </tr>
                 </tfoot>
@@ -155,25 +167,6 @@ $fechaCierreAnt   = date('d/m/Y', strtotime($periodo . '-01 -1 day'));
             <!-- ================================================================= -->
             <!-- FORMATO 1: ESTÁNDAR (CUADRO COMPARATIVO + PARTIDAS PENDIENTES)    -->
             <!-- ================================================================= -->
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 border border-slate-200 p-3">
-                <div>
-                    <span class="text-[10px] uppercase font-bold text-slate-500 block">Banco / SUDEBAN</span>
-                    <strong class="text-slate-900"><?= e($cuenta['banco_nombre']) ?> (<?= e($cuenta['codigo_sudeban']) ?>)</strong>
-                </div>
-                <div>
-                    <span class="text-[10px] uppercase font-bold text-slate-500 block">N° de Cuenta</span>
-                    <strong class="font-mono text-slate-900"><?= e($cuenta['numero_cuenta']) ?></strong>
-                </div>
-                <div>
-                    <span class="text-[10px] uppercase font-bold text-slate-500 block">Tipo / Moneda</span>
-                    <strong class="text-slate-900"><?= e($cuenta['tipo_cuenta']) ?> (<?= e($cuenta['moneda']) ?>)</strong>
-                </div>
-                <div>
-                    <span class="text-[10px] uppercase font-bold text-slate-500 block">Estatus</span>
-                    <strong class="text-emerald-800 uppercase"><?= e((string)($conciliacion['estatus'] ?? 'Borrador')) ?></strong>
-                </div>
-            </div>
-
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
                 <table class="w-full border-collapse border border-slate-300">
                     <thead>
@@ -234,40 +227,63 @@ $fechaCierreAnt   = date('d/m/Y', strtotime($periodo . '-01 -1 day'));
             </div>
 
             <div>
+                <?php
+                $pendientesCrono = array_values(array_filter($movsCronologicos, static fn(array $m): bool => (int)$m['conciliado'] === 0));
+                $saldoPendCorrido = (float)($saldoAnteriorPeriodo ?? 0);
+                $totalEntradasPend = 0.0;
+                $totalSalidasPend  = 0.0;
+                ?>
                 <h3 class="text-xs font-bold uppercase text-slate-800 mb-2">
-                    Detalle de Partidas Bancarias Pendientes del Período (<?= count($pendientesBanco) ?>)
+                    Detalle de Partidas Bancarias Pendientes del Período (<?= count($pendientesCrono) ?>)
                 </h3>
                 <table class="tabla-excel">
                     <thead class="bg-slate-100 text-slate-700 uppercase">
                         <tr>
+                            <th class="text-center" style="width:36px;">Nro°</th>
                             <th>Fecha</th>
-                            <th>Beneficiario</th>
                             <th>Referencia</th>
                             <th>Tipo</th>
                             <th>Descripción</th>
                             <th class="text-right">Entrada</th>
                             <th class="text-right">Salida</th>
+                            <th class="text-right">Saldo</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <?php if (!empty($pendientesBanco)): ?>
-                            <?php foreach ($pendientesBanco as $pb): ?>
+                        <?php if (!empty($pendientesCrono)): ?>
+                            <?php foreach ($pendientesCrono as $idx => $pb): ?>
+                                <?php
+                                $entP = (float)$pb['monto_debe'];
+                                $salP = (float)$pb['monto_haber'];
+                                $totalEntradasPend += $entP;
+                                $totalSalidasPend  += $salP;
+                                $saldoPendCorrido   = round($saldoPendCorrido + $entP - $salP, 2);
+                                ?>
                                 <tr>
-                                    <td class="font-mono"><?= e(date('d/m/Y', strtotime((string)$pb['fecha_operacion']))) ?></td>
-                                    <td><?= e($pb['beneficiario'] ?: '—') ?></td>
+                                    <td class="text-center font-mono font-semibold"><?= $idx + 1 ?></td>
+                                    <td class="font-mono whitespace-nowrap"><?= e(date('d/m/Y', strtotime((string)$pb['fecha_operacion']))) ?></td>
                                     <td class="font-mono"><?= e($pb['referencia']) ?></td>
                                     <td><?= e($pb['tipo_movimiento']) ?></td>
                                     <td><?= e($pb['descripcion']) ?></td>
-                                    <td class="text-right font-mono"><?= (float)$pb['monto_debe'] > 0 ? number_format((float)$pb['monto_debe'], 2, ',', '.') : '—' ?></td>
-                                    <td class="text-right font-mono"><?= (float)$pb['monto_haber'] > 0 ? number_format((float)$pb['monto_haber'], 2, ',', '.') : '—' ?></td>
+                                    <td class="text-right font-mono"><?= $entP > 0 ? number_format($entP, 2, ',', '.') : '—' ?></td>
+                                    <td class="text-right font-mono"><?= $salP > 0 ? number_format($salP, 2, ',', '.') : '—' ?></td>
+                                    <td class="text-right font-mono font-bold"><?= number_format($saldoPendCorrido, 2, ',', '.') ?></td>
                                 </tr>
                             <?php endforeach; ?>
                         <?php else: ?>
                             <tr>
-                                <td colspan="7" class="py-3 text-center text-slate-500">Todas las partidas bancarias del período se encuentran conciliadas.</td>
+                                <td colspan="8" class="py-3 text-center text-slate-500">Todas las partidas bancarias del período se encuentran conciliadas.</td>
                             </tr>
                         <?php endif; ?>
                     </tbody>
+                    <tfoot class="bg-slate-100 font-mono font-bold">
+                        <tr>
+                            <td colspan="5" class="text-right uppercase font-sans">Totales / Saldo Final según Banco:</td>
+                            <td class="text-right"><?= number_format($totalEntradasPend, 2, ',', '.') ?></td>
+                            <td class="text-right"><?= number_format($totalSalidasPend, 2, ',', '.') ?></td>
+                            <td class="text-right"><?= e($simbolo . number_format((float)$saldoBanco, 2, ',', '.')) ?></td>
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
         <?php endif; ?>
@@ -280,20 +296,38 @@ $fechaCierreAnt   = date('d/m/Y', strtotime($periodo . '-01 -1 day'));
         <?php endif; ?>
 
         <!-- 3 Firmas -->
-        <div class="grid grid-cols-3 gap-8 pt-10 text-center">
-            <div class="border-t border-slate-700 pt-2">
-                <p class="font-bold uppercase text-[11px]">ELABORADO POR:</p>
-                <p class="text-[10px] text-slate-500">Tesorería / Administración</p>
+        <?php if ($esExcel): ?>
+            <div class="pt-8 space-y-8 text-xs text-slate-900">
+                <div class="flex items-center justify-between gap-8">
+                    <div class="w-64 border-t border-slate-700 pt-1.5">
+                        <p class="font-bold">Elaborado Por:</p>
+                    </div>
+                    <div class="w-64 border-t border-slate-700 pt-1.5">
+                        <p class="font-bold">Revisado y Aprobado:</p>
+                    </div>
+                </div>
+                <div class="flex justify-center">
+                    <div class="w-64 border-t border-slate-700 pt-1.5 text-center">
+                        <p class="font-bold">Contabilizado Por :</p>
+                    </div>
+                </div>
             </div>
-            <div class="border-t border-slate-700 pt-2">
-                <p class="font-bold uppercase text-[11px]">CONTABILIZADO POR:</p>
-                <p class="text-[10px] text-slate-500">Contabilidad General</p>
+        <?php else: ?>
+            <div class="grid grid-cols-3 gap-8 pt-10 text-center">
+                <div class="border-t border-slate-700 pt-2">
+                    <p class="font-bold uppercase text-[11px]">ELABORADO POR:</p>
+                    <p class="text-[10px] text-slate-500">Tesorería / Administración</p>
+                </div>
+                <div class="border-t border-slate-700 pt-2">
+                    <p class="font-bold uppercase text-[11px]">CONTABILIZADO POR:</p>
+                    <p class="text-[10px] text-slate-500">Contabilidad General</p>
+                </div>
+                <div class="border-t border-slate-700 pt-2">
+                    <p class="font-bold uppercase text-[11px]">REVISADO Y APROBADO POR:</p>
+                    <p class="text-[10px] text-slate-500"><?= e((string)$emp['razon_social']) ?></p>
+                </div>
             </div>
-            <div class="border-t border-slate-700 pt-2">
-                <p class="font-bold uppercase text-[11px]">REVISADO Y APROBADO POR:</p>
-                <p class="text-[10px] text-slate-500"><?= e((string)$emp['razon_social']) ?></p>
-            </div>
-        </div>
+        <?php endif; ?>
 
         <?php require ROOT_PATH . '/views/layouts/pie_reporte.php'; ?>
     </div>

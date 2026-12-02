@@ -43,7 +43,16 @@ $estatusConc    = (string)($conciliacionActual['estatus'] ?? 'Borrador');
                 ← Volver a Cuentas y Auxiliar
             </a>
             <?php if ($cuentaSeleccionada): ?>
-                <a href="<?= e(route_url('bancos', 'conciliacionPrint', ['cuenta_id' => $cuentaSeleccionada['id'], 'periodo' => $periodo])) ?>"
+                <a href="<?= e(route_url('bancos', 'conciliacionExcel', ['cuenta_id' => $cuentaSeleccionada['id'], 'periodo' => $periodo])) ?>"
+                   class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 transition-colors">
+                    Descargar Excel (.xlsx)
+                </a>
+                <a href="<?= e(route_url('bancos', 'conciliacionPrint', ['cuenta_id' => $cuentaSeleccionada['id'], 'periodo' => $periodo, 'formato' => 'excel'])) ?>"
+                   target="_blank"
+                   class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 transition-colors">
+                    Formato Excel
+                </a>
+                <a href="<?= e(route_url('bancos', 'conciliacionPrint', ['cuenta_id' => $cuentaSeleccionada['id'], 'periodo' => $periodo, 'formato' => 'estandar'])) ?>"
                    target="_blank"
                    class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm transition-colors">
                     Imprimir Reporte Oficial
@@ -97,37 +106,62 @@ $estatusConc    = (string)($conciliacionActual['estatus'] ?? 'Borrador');
 
             <!-- COLUMNA IZQUIERDA: ESTADO DE CUENTA BANCARIO -->
             <div class="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden flex flex-col">
-                <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
                     <div>
                         <h2 class="text-sm font-bold text-slate-900">1. Estado de Cuenta Bancario (<?= e($periodo) ?>)</h2>
-                        <p class="text-[11px] text-slate-500">Marque las partidas que ya coinciden con su contabilidad.</p>
+                        <p class="text-[11px] text-slate-500">Marque las partidas que ya coinciden o registre nuevos movimientos aquí mismo.</p>
                     </div>
-                    <span class="px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                        <?= count($movimientosBanco) ?> movs.
-                    </span>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <?php if ($puedeEditar): ?>
+                            <button type="button" onclick="abrirModalMovimientoConciliar()"
+                                    class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-700 hover:bg-emerald-800 text-white transition-colors">
+                                + Registrar Movimiento
+                            </button>
+                        <?php endif; ?>
+                        <span class="px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                            <?= count($movimientosBanco) ?> movs.
+                        </span>
+                    </div>
                 </div>
 
                 <div class="overflow-x-auto max-h-[420px] overflow-y-auto">
+                    <?php
+                    $movsBancoCrono = array_reverse($movimientosBanco ?? []);
+                    $saldoBancoCorrido = (float)($saldoAnteriorPeriodo ?? 0);
+                    $fechaCierreAntMov = date('d/m/Y', strtotime($periodo . '-01 -1 day'));
+                    ?>
                     <table class="w-full text-left text-xs border-collapse">
                         <thead class="bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-600 sticky top-0">
                             <tr>
-                                <th class="py-2.5 px-3 text-center">Conc.</th>
-                                <th class="py-2.5 px-3">Fecha / Ref.</th>
-                                <th class="py-2.5 px-3">Descripción</th>
-                                <th class="py-2.5 px-3 text-right">Entrada</th>
-                                <th class="py-2.5 px-3 text-right">Salida</th>
+                                <th class="py-2.5 px-2.5 text-center">Conc.</th>
+                                <th class="py-2.5 px-2 text-center">Nro°</th>
+                                <th class="py-2.5 px-2.5">Fecha / Ref.</th>
+                                <th class="py-2.5 px-2.5">Descripción</th>
+                                <th class="py-2.5 px-2.5 text-right">Entrada</th>
+                                <th class="py-2.5 px-2.5 text-right">Salida</th>
+                                <th class="py-2.5 px-2.5 text-right">Saldo</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-200">
-                            <?php if (!empty($movimientosBanco)): ?>
-                                <?php foreach ($movimientosBanco as $mb): ?>
+                            <tr class="bg-slate-50/80 text-slate-700 font-semibold">
+                                <td class="py-2 px-2.5 text-center font-mono">-</td>
+                                <td class="py-2 px-2 text-center font-mono">-</td>
+                                <td class="py-2 px-2.5 font-mono text-[11px]"><?= e($fechaCierreAntMov) ?></td>
+                                <td class="py-2 px-2.5">Saldo al <?= e($fechaCierreAntMov) ?></td>
+                                <td class="py-2 px-2.5 text-right font-mono">0,00</td>
+                                <td class="py-2 px-2.5 text-right font-mono">0,00</td>
+                                <td class="py-2 px-2.5 text-right font-mono font-bold text-slate-900"><?= number_format($saldoBancoCorrido, 2, ',', '.') ?></td>
+                            </tr>
+                            <?php if (!empty($movsBancoCrono)): ?>
+                                <?php foreach ($movsBancoCrono as $idx => $mb): ?>
                                     <?php
-                                    $chk = (int)$mb['conciliado'] === 1;
+                                    $chk    = (int)$mb['conciliado'] === 1;
                                     $debeB  = (float)$mb['monto_debe'];
                                     $haberB = (float)$mb['monto_haber'];
+                                    $saldoBancoCorrido = round($saldoBancoCorrido + $debeB - $haberB, 2);
                                     ?>
                                     <tr class="<?= $chk ? 'bg-emerald-50/60' : 'hover:bg-slate-50' ?> transition-colors">
-                                        <td class="py-2.5 px-3 text-center">
+                                        <td class="py-2.5 px-2.5 text-center">
                                             <input type="checkbox"
                                                    class="chk-banco rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
                                                    data-id="<?= (int)$mb['id'] ?>"
@@ -136,30 +170,42 @@ $estatusConc    = (string)($conciliacionActual['estatus'] ?? 'Borrador');
                                                    <?= $chk ? 'checked' : '' ?>
                                                    <?= !$puedeEditar ? 'disabled' : '' ?>>
                                         </td>
-                                        <td class="py-2.5 px-3 whitespace-nowrap">
-                                            <span class="font-mono text-slate-700 block"><?= e(date('d/m/Y', strtotime((string)$mb['fecha_operacion']))) ?></span>
+                                        <td class="py-2.5 px-2 text-center font-mono font-semibold text-slate-700 whitespace-nowrap" title="Transacción #<?= (int)$mb['id'] ?>">
+                                            <?= $idx + 1 ?>
+                                        </td>
+                                        <td class="py-2.5 px-2.5 whitespace-nowrap">
+                                            <span class="font-mono text-slate-800 font-medium block"><?= e(date('d/m/Y', strtotime((string)$mb['fecha_operacion']))) ?></span>
                                             <span class="font-mono text-[10px] text-slate-500">Ref: <?= e($mb['referencia']) ?></span>
                                         </td>
-                                        <td class="py-2.5 px-3 text-slate-800">
+                                        <td class="py-2.5 px-2.5 text-slate-800">
                                             <span class="block line-clamp-2"><?= e($mb['descripcion']) ?></span>
                                             <?php if (empty($mb['asiento_id'])): ?>
                                                 <span class="text-[10px] text-amber-700 font-semibold">No contabilizado</span>
                                             <?php endif; ?>
                                         </td>
-                                        <td class="py-2.5 px-3 text-right font-mono text-emerald-700 whitespace-nowrap">
+                                        <td class="py-2.5 px-2.5 text-right font-mono text-emerald-700 whitespace-nowrap">
                                             <?= $debeB > 0 ? number_format($debeB, 2, ',', '.') : '—' ?>
                                         </td>
-                                        <td class="py-2.5 px-3 text-right font-mono text-rose-700 whitespace-nowrap">
+                                        <td class="py-2.5 px-2.5 text-right font-mono text-rose-700 whitespace-nowrap">
                                             <?= $haberB > 0 ? number_format($haberB, 2, ',', '.') : '—' ?>
+                                        </td>
+                                        <td class="py-2.5 px-2.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                                            <?= number_format($saldoBancoCorrido, 2, ',', '.') ?>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
                             <?php else: ?>
                                 <tr>
-                                    <td colspan="5" class="py-8 text-center text-slate-500">Sin movimientos bancarios en <?= e($periodo) ?>.</td>
+                                    <td colspan="7" class="py-8 text-center text-slate-500">Sin movimientos bancarios en <?= e($periodo) ?>.</td>
                                 </tr>
                             <?php endif; ?>
                         </tbody>
+                        <tfoot class="bg-slate-100 border-t border-slate-300 font-mono font-bold text-slate-900">
+                            <tr>
+                                <td colspan="6" class="py-2 px-3 text-right text-[11px] font-sans uppercase">Saldo Final del Período:</td>
+                                <td class="py-2 px-2.5 text-right whitespace-nowrap"><?= e($simboloMoneda . number_format($saldoBancoCorrido, 2, ',', '.')) ?></td>
+                            </tr>
+                        </tfoot>
                     </table>
                 </div>
             </div>
@@ -545,6 +591,109 @@ $estatusConc    = (string)($conciliacionActual['estatus'] ?? 'Borrador');
     actualizarResumen();
 })();
 </script>
+
+<?php if ($puedeEditar): ?>
+<!-- MODAL: REGISTRAR MOVIMIENTO BANCARIO DIRECTO EN CONCILIACIÓN -->
+<div id="modalMovimientoConciliar" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden">
+        <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+            <div>
+                <h3 class="text-base font-bold text-slate-900">Registrar Movimiento Bancario</h3>
+                <p class="text-[11px] text-slate-500">Se agregará directamente al Estado de Cuenta del período <?= e($periodo) ?>.</p>
+            </div>
+            <button type="button" onclick="cerrarModalMovimientoConciliar()" class="p-2 rounded-lg text-slate-500 hover:text-slate-900">✕</button>
+        </div>
+
+        <form id="formMovimientoConciliar" class="p-6 space-y-4">
+            <input type="hidden" name="cuenta_bancaria_id" value="<?= (int)$cuentaSeleccionada['id'] ?>">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">Fecha Exacta del Movimiento *</label>
+                    <input type="date" name="fecha_operacion"
+                           value="<?= e(date('Y-m') === $periodo ? date('Y-m-d') : ($periodo . '-01')) ?>" required
+                           class="w-full rounded-xl bg-white border border-slate-300 px-3.5 py-2 text-xs font-mono text-slate-900">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">N° de Referencia *</label>
+                    <input type="text" name="referencia" required maxlength="60" placeholder="Ej: 41584796"
+                           class="w-full rounded-xl bg-white border border-slate-300 px-3.5 py-2 text-xs font-mono text-slate-900">
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block text-xs font-medium text-slate-700 mb-1">Tipo de Movimiento</label>
+                    <select name="tipo_movimiento" class="w-full rounded-xl bg-white border border-slate-300 px-3.5 py-2 text-xs text-slate-900">
+                        <?php foreach (($tiposMovimiento ?? \Models\BancoModel::TIPOS_MOVIMIENTO) as $tm): ?>
+                            <option value="<?= e($tm) ?>"><?= e($tm) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block text-xs font-medium text-slate-700 mb-1">Descripción *</label>
+                    <input type="text" name="descripcion" required maxlength="255" placeholder="Ej: MANTENIMIENTO DE CUENTA / PAGO FACTURA"
+                           class="w-full rounded-xl bg-white border border-slate-300 px-3.5 py-2 text-xs text-slate-900">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">Entrada / Debe</label>
+                    <input type="number" step="0.01" min="0" name="monto_debe" value="0.00"
+                           class="w-full rounded-xl bg-white border border-slate-300 px-3.5 py-2 text-xs font-mono text-emerald-700">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">Salida / Haber</label>
+                    <input type="number" step="0.01" min="0" name="monto_haber" value="0.00"
+                           class="w-full rounded-xl bg-white border border-slate-300 px-3.5 py-2 text-xs font-mono text-rose-700">
+                </div>
+            </div>
+
+            <div class="pt-4 border-t border-slate-200 flex justify-end gap-2">
+                <button type="button" onclick="cerrarModalMovimientoConciliar()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-white text-slate-700 border border-slate-300">Cancelar</button>
+                <button type="submit" class="px-5 py-2 rounded-xl text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white">Guardar Movimiento</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+(() => {
+    const modalMov = document.getElementById('modalMovimientoConciliar');
+    const getMeta  = (n) => document.querySelector(`meta[name="${n}"]`)?.getAttribute('content') || '';
+    const BASE_URL = getMeta('base-url');
+    const CSRF     = getMeta('csrf-token');
+    const CUENTA_ID = <?= (int)$cuentaSeleccionada['id'] ?>;
+    const PERIODO   = <?= json_encode($periodo) ?>;
+
+    window.abrirModalMovimientoConciliar = () => {
+        if (!modalMov) return;
+        modalMov.classList.remove('hidden');
+        modalMov.classList.add('flex');
+    };
+    window.cerrarModalMovimientoConciliar = () => {
+        if (!modalMov) return;
+        modalMov.classList.add('hidden');
+        modalMov.classList.remove('flex');
+    };
+
+    document.getElementById('formMovimientoConciliar')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const payload = Object.fromEntries(new FormData(e.target).entries());
+        try {
+            const resp = await fetch(`${BASE_URL}/index.php?c=bancos&a=registrarMovimiento`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': CSRF },
+                body: JSON.stringify(payload)
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.ok) {
+                throw new Error(data.message || 'No se pudo registrar el movimiento.');
+            }
+            cerrarModalMovimientoConciliar();
+            await Swal.fire({ icon: 'success', title: 'Movimiento Registrado', text: data.message, timer: 1400, showConfirmButton: false });
+            window.location.href = `${BASE_URL}/index.php?c=bancos&a=conciliar&cuenta_id=${CUENTA_ID}&periodo=${encodeURIComponent(PERIODO)}`;
+        } catch (err) {
+            Swal.fire({ icon: 'error', title: 'Error', text: err.message });
+        }
+    });
+})();
+</script>
+<?php endif; ?>
 <?php endif; ?>
 
 <script>

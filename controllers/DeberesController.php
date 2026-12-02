@@ -131,6 +131,55 @@ final class DeberesController extends Controller
         }
     }
 
+    public function agregar(): void
+    {
+        $this->requireAuth();
+        $this->requireRole(['admin', 'contador']);
+        $this->requirePost();
+        $this->requireCsrf();
+
+        $empresaId = Session::getEmpresaActivaId();
+        $payload   = !empty($_POST) ? $_POST : $this->getJsonInput();
+
+        try {
+            $model  = new DeberesFormalesModel();
+            $codigo = $model->agregarObligacion($empresaId, $payload);
+            $this->json([
+                'ok'      => true,
+                'codigo'  => $codigo,
+                'message' => 'Deber formal agregado correctamente.',
+            ]);
+        } catch (Throwable $e) {
+            $this->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        }
+    }
+
+    public function quitar(): void
+    {
+        $this->requireAuth();
+        $this->requireRole(['admin', 'contador']);
+        $this->requirePost();
+        $this->requireCsrf();
+
+        $empresaId = Session::getEmpresaActivaId();
+        $payload   = $this->getJsonInput();
+        if (empty($payload)) {
+            $payload = $_POST;
+        }
+        $codigo = (string)($payload['codigo_obligacion'] ?? '');
+
+        try {
+            $model = new DeberesFormalesModel();
+            $model->quitarObligacion($empresaId, $codigo);
+            $this->json([
+                'ok'      => true,
+                'message' => 'Deber formal quitado de esta empresa.',
+            ]);
+        } catch (Throwable $e) {
+            $this->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        }
+    }
+
     private function procesarSoporteSubido(int $empresaId): ?string
     {
         if (empty($_FILES['soporte']) || (int)($_FILES['soporte']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
@@ -142,8 +191,8 @@ final class DeberesController extends Controller
         }
 
         $size = (int)($_FILES['soporte']['size'] ?? 0);
-        if ($size <= 0 || $size > 4 * 1024 * 1024) {
-            throw new RuntimeException('El soporte debe pesar máximo 4 MB.');
+        if ($size <= 0 || $size > 16 * 1024 * 1024) {
+            throw new RuntimeException('El soporte debe pesar máximo 16 MB.');
         }
 
         $ext = strtolower(pathinfo((string)$_FILES['soporte']['name'], PATHINFO_EXTENSION));

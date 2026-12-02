@@ -30,6 +30,12 @@ final class DeberesFormalesModel
         'CONTRATO_ARRENDAMIENTO' => ['nombre' => 'Contrato de Arrendamiento', 'periodicidad' => 'Fecha Específica', 'accion' => 'Renovar contrato de arrendamiento notariado para respaldar domicilio.'],
         'SUNAGRO'                => ['nombre' => 'SUNAGRO', 'periodicidad' => 'Única', 'accion' => 'Verificar código/inscripción activa en sistema SICA-SUNAGRO.'],
         'RIF'                    => ['nombre' => 'RIF (Vencimiento)', 'periodicidad' => 'Trienio', 'accion' => 'Actualizar y reimprimir certificado RIF en Portal Fiscal SENIAT.'],
+        'SEMATPC_DEFINITIVA'     => ['nombre' => 'Definitiva SEMATPC', 'periodicidad' => 'Mensual', 'accion' => 'Declarar y pagar declaración definitiva mensual ante SEMATPC.'],
+        'SEMATPC_ESTIMADA'       => ['nombre' => 'Estimada SEMATPC', 'periodicidad' => 'Trimestral', 'accion' => 'Declarar y pagar declaración estimada trimestral ante SEMATPC.'],
+        'ASEO_URBANO_SEMATPC'    => ['nombre' => 'Aseo Urbano (SEMATPC)', 'periodicidad' => 'Mensual', 'accion' => 'Declarar y pagar tasa mensual de aseo urbano ante SEMATPC.'],
+        'FAOV_BANAVIH'           => ['nombre' => 'FAOV (BANAVIH)', 'periodicidad' => 'Mensual', 'accion' => 'Declarar y pagar aporte mensual FAOV ante BANAVIH.'],
+        'IVSS_SEGURO_SOCIAL'     => ['nombre' => 'IVSS (Seguro Social)', 'periodicidad' => 'Mensual', 'accion' => 'Pagar planilla mensual del Seguro Social (IVSS) y verificar solvencia.'],
+        'SEMATPC_INF_ADUANAL'    => ['nombre' => 'Informativa Aduanal (SEMATPC)', 'periodicidad' => 'Anual', 'accion' => 'Presentar declaración informativa anual aduanal ante SEMATPC.'],
     ];
 
     private PDO $db;
@@ -68,6 +74,10 @@ final class DeberesFormalesModel
         if (!$colSop) {
             $this->db->exec("ALTER TABLE `deberes_formales` ADD COLUMN `soporte_path` VARCHAR(255) NULL DEFAULT NULL AFTER `observacion`");
         }
+        $colAct = $this->db->query("SHOW COLUMNS FROM `deberes_formales` LIKE 'activo'")->fetch();
+        if (!$colAct) {
+            $this->db->exec("ALTER TABLE `deberes_formales` ADD COLUMN `activo` TINYINT(1) NOT NULL DEFAULT 1 AFTER `soporte_path`");
+        }
     }
 
     private function inicializarEmpresa(int $empresaId): void
@@ -91,7 +101,7 @@ final class DeberesFormalesModel
         $this->inicializarEmpresa($empresaId);
 
         $stmt = $this->db->prepare(
-            'SELECT * FROM deberes_formales WHERE empresa_id = :empresa_id ORDER BY id ASC'
+            'SELECT * FROM deberes_formales WHERE empresa_id = :empresa_id AND activo = 1 ORDER BY id ASC'
         );
         $stmt->execute([':empresa_id' => $empresaId]);
         $rows = $stmt->fetchAll();
@@ -143,8 +153,16 @@ final class DeberesFormalesModel
         $observacion = trim((string)($datos['observacion'] ?? ''));
         $soportePath = trim((string)($datos['soporte_path'] ?? ''));
 
+        $this->inicializarEmpresa($empresaId);
+
         if (!isset(self::OBLIGACIONES_BASE[$codigo])) {
-            throw new RuntimeException('Obligación formal no reconocida.');
+            $stmtChk = $this->db->prepare(
+                'SELECT id FROM deberes_formales WHERE empresa_id = :empresa_id AND codigo_obligacion = :codigo LIMIT 1'
+            );
+            $stmtChk->execute([':empresa_id' => $empresaId, ':codigo' => $codigo]);
+            if (!$stmtChk->fetch()) {
+                throw new RuntimeException('Obligación formal no reconocida.');
+            }
         }
         if (!in_array($estatus, ['VIGENTE', 'POR_VERIFICAR', 'PRONTO_VENCER', 'VENCIDO', 'NO_APLICA', 'SIN_SOPORTE'], true)) {
             $estatus = 'POR_VERIFICAR';
@@ -155,8 +173,6 @@ final class DeberesFormalesModel
         if ($fechaRenov !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaRenov)) {
             throw new RuntimeException('La fecha de renovación debe tener formato AAAA-MM-DD.');
         }
-
-        $this->inicializarEmpresa($empresaId);
 
         if ($soportePath !== '') {
             $stmt = $this->db->prepare(
@@ -195,6 +211,88 @@ final class DeberesFormalesModel
                 ':codigo'            => $codigo,
             ]);
         }
+    }
+
+    public function agregarObligacion(int $empresaId, array $datos): string
+    {
+        $nombre      = trim((string)($datos['nombre_obligacion'] ?? ''));
+        $periodicidad= trim((string)($datos['periodicidad'] ?? 'Mensual'));
+        $estatus     = strtoupper(trim((string)($datos['estatus'] ?? 'POR_VERIFICAR')));
+        $fechaVenc   = trim((string)($datos['fecha_vencimiento'] ?? ''));
+        $observacion = trim((string)($datos['observacion'] ?? ''));
+
+        if ($nombre === '') {
+            throw new RuntimeException('Debe indicar el nombre del deber formal.');
+        }
+        if ($periodicidad === '') {
+            $periodicidad = 'Mensual';
+        }
+        if (!in_array($estatus, ['VIGENTE', 'POR_VERIFICAR', 'PRONTO_VENCER', 'VENCIDO', 'NO_APLICA', 'SIN_SOPORTE'], true)) {
+            $estatus = 'POR_VERIFICAR';
+        }
+        if ($fechaVenc !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaVenc)) {
+            throw new RuntimeException('La fecha de vencimiento debe tener formato AAAA-MM-DD.');
+        }
+
+        // Si coincide con una obligación base desactivada, reactivarla
+        foreach (self::OBLIGACIONES_BASE as $codBase => $info) {
+            if (mb_strtolower($info['nombre']) === mb_strtolower($nombre)) {
+                $stmtReact = $this->db->prepare(
+                    'UPDATE deberes_formales
+                     SET activo = 1, periodicidad = :periodicidad, estatus = :estatus,
+                         fecha_vencimiento = :fecha_vencimiento, observacion = :observacion
+                     WHERE empresa_id = :empresa_id AND codigo_obligacion = :codigo'
+                );
+                $stmtReact->execute([
+                    ':periodicidad'      => mb_substr($periodicidad, 0, 40),
+                    ':estatus'           => $estatus,
+                    ':fecha_vencimiento' => $fechaVenc !== '' ? $fechaVenc : null,
+                    ':observacion'       => $observacion !== '' ? mb_substr($observacion, 0, 255) : null,
+                    ':empresa_id'        => $empresaId,
+                    ':codigo'            => $codBase,
+                ]);
+                return $codBase;
+            }
+        }
+
+        $codigo = 'CUSTOM_' . strtoupper(bin2hex(random_bytes(4)));
+        $stmt = $this->db->prepare(
+            'INSERT INTO deberes_formales
+             (empresa_id, codigo_obligacion, nombre_obligacion, periodicidad, estatus, fecha_vencimiento, observacion, activo)
+             VALUES (:empresa_id, :codigo, :nombre, :periodicidad, :estatus, :fecha_vencimiento, :observacion, 1)'
+        );
+        $stmt->execute([
+            ':empresa_id'        => $empresaId,
+            ':codigo'            => $codigo,
+            ':nombre'            => mb_substr($nombre, 0, 120),
+            ':periodicidad'      => mb_substr($periodicidad, 0, 40),
+            ':estatus'           => $estatus,
+            ':fecha_vencimiento' => $fechaVenc !== '' ? $fechaVenc : null,
+            ':observacion'       => $observacion !== '' ? mb_substr($observacion, 0, 255) : null,
+        ]);
+
+        return $codigo;
+    }
+
+    public function quitarObligacion(int $empresaId, string $codigo): void
+    {
+        $codigo = trim($codigo);
+        if ($codigo === '') {
+            throw new RuntimeException('Código de obligación inválido.');
+        }
+
+        if (str_starts_with($codigo, 'CUSTOM_')) {
+            $stmt = $this->db->prepare(
+                'DELETE FROM deberes_formales WHERE empresa_id = :empresa_id AND codigo_obligacion = :codigo'
+            );
+            $stmt->execute([':empresa_id' => $empresaId, ':codigo' => $codigo]);
+            return;
+        }
+
+        $stmt = $this->db->prepare(
+            'UPDATE deberes_formales SET activo = 0 WHERE empresa_id = :empresa_id AND codigo_obligacion = :codigo'
+        );
+        $stmt->execute([':empresa_id' => $empresaId, ':codigo' => $codigo]);
     }
 
     /**
