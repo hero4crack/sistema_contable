@@ -149,6 +149,45 @@ final class BancoModel
         if ($colInfo && !str_contains((string)($colInfo['Type'] ?? ''), 'Comisión Bancaria')) {
             $this->db->exec("ALTER TABLE `movimientos_bancarios` MODIFY COLUMN `tipo_movimiento` ENUM('Nota de Crédito / Depósito','Transferencia Recibida','Nota de Débito / Comisión','Nota de Débito','Comisión Bancaria','Transferencia Emitida','Pago Móvil','Cheque') NOT NULL DEFAULT 'Transferencia Recibida'");
         }
+
+        $this->db->exec("
+            CREATE TABLE IF NOT EXISTS `conciliaciones_administrativas` (
+              `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+              `empresa_id` INT UNSIGNED NOT NULL,
+              `cuenta_bancaria_id` INT UNSIGNED NOT NULL,
+              `periodo` CHAR(7) NOT NULL,
+              `saldo_inicial` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+              `observacion` VARCHAR(255) NULL DEFAULT NULL,
+              `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+              PRIMARY KEY (`id`),
+              UNIQUE KEY `uk_ca_emp_cta_per` (`empresa_id`, `cuenta_bancaria_id`, `periodo`),
+              CONSTRAINT `fk_ca_empresa` FOREIGN KEY (`empresa_id`) REFERENCES `empresas` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+              CONSTRAINT `fk_ca_cuenta` FOREIGN KEY (`cuenta_bancaria_id`) REFERENCES `cuentas_bancarias` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        ");
+
+        $this->db->exec("
+            CREATE TABLE IF NOT EXISTS `conciliacion_admin_movimientos` (
+              `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+              `empresa_id` INT UNSIGNED NOT NULL,
+              `cuenta_bancaria_id` INT UNSIGNED NOT NULL,
+              `periodo` CHAR(7) NOT NULL,
+              `fecha` DATE NULL DEFAULT NULL,
+              `cliente` VARCHAR(150) NULL DEFAULT NULL,
+              `concepto` VARCHAR(255) NOT NULL,
+              `honorarios` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+              `pagos_tercero` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+              `gasto_tercero_por_pagar` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+              `debe` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+              `haber` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+              `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              PRIMARY KEY (`id`),
+              KEY `idx_cam_emp_cta_per` (`empresa_id`, `cuenta_bancaria_id`, `periodo`),
+              CONSTRAINT `fk_cam_empresa` FOREIGN KEY (`empresa_id`) REFERENCES `empresas` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+              CONSTRAINT `fk_cam_cuenta` FOREIGN KEY (`cuenta_bancaria_id`) REFERENCES `cuentas_bancarias` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        ");
     }
 
     // =========================================================================
@@ -1115,5 +1154,157 @@ final class BancoModel
 
         $conc = $this->obtenerConciliacion($empresaId, $cuentaId, $periodo);
         return (int)($conc['id'] ?? 0);
+    }
+
+    // =========================================================================
+    // 5. CONCILIACIÓN BANCARIA ADMINISTRATIVA (LIBRO BANCO POR CLIENTE)
+    // =========================================================================
+
+    public function obtenerSaldoInicialAdmin(int $empresaId, int $cuentaId, string $periodo): float
+    {
+        $stmt = $this->db->prepare(
+            'SELECT saldo_inicial
+             FROM conciliaciones_administrativas
+             WHERE empresa_id = :empresa_id
+               AND cuenta_bancaria_id = :cuenta_id
+               AND periodo = :periodo
+             LIMIT 1'
+        );
+        $stmt->execute([
+            ':empresa_id' => $empresaId,
+            ':cuenta_id'  => $cuentaId,
+            ':periodo'    => $periodo,
+        ]);
+        $row = $stmt->fetch();
+        if ($row) {
+            return round((float)$row['saldo_inicial'], 2);
+        }
+
+        // Si no hay saldo guardado para este período, arrastrar del mes anterior si existe
+        $periodoAnterior = date('Y-m', strtotime($periodo . '-01 -1 month'));
+        $stmtAnt = $this->db->prepare(
+            'SELECT saldo_inicial
+             FROM conciliaciones_administrativas
+             WHERE empresa_id = :empresa_id
+               AND cuenta_bancaria_id = :cuenta_id
+               AND periodo = :periodo
+             LIMIT 1'
+        );
+        $stmtAnt->execute([
+            ':empresa_id' => $empresaId,
+            ':cuenta_id'  => $cuentaId,
+            ':periodo'    => $periodoAnterior,
+        ]);
+        $rowAnt = $stmtAnt->fetch();
+        if ($rowAnt) {
+            $saldoAnt = (float)$rowAnt['saldo_inicial'];
+            $movsAnt  = $this->listarMovimientosAdmin($empresaId, $cuentaId, $periodoAnterior);
+            foreach ($movsAnt as $m) {
+                $saldoAnt = round($saldoAnt + (float)$m['debe'] - (float)$m['haber'], 2);
+            }
+            return $saldoAnt;
+        }
+
+        $cuenta = $this->obtenerCuentaPorId($cuentaId, $empresaId);
+        return round((float)($cuenta['saldo_inicial'] ?? 0.00), 2);
+    }
+
+    public function guardarSaldoInicialAdmin(int $empresaId, int $cuentaId, string $periodo, float $saldoInicial): void
+    {
+        if (!$this->obtenerCuentaPorId($cuentaId, $empresaId)) {
+            throw new RuntimeException('Cuenta bancaria no encontrada.');
+        }
+        if (!preg_match('/^\d{4}-\d{2}$/', $periodo)) {
+            throw new RuntimeException('Período inválido.');
+        }
+
+        $stmt = $this->db->prepare(
+            'INSERT INTO conciliaciones_administrativas (empresa_id, cuenta_bancaria_id, periodo, saldo_inicial)
+             VALUES (:empresa_id, :cuenta_id, :periodo, :saldo_inicial)
+             ON DUPLICATE KEY UPDATE saldo_inicial = VALUES(saldo_inicial)'
+        );
+        $stmt->execute([
+            ':empresa_id'    => $empresaId,
+            ':cuenta_id'     => $cuentaId,
+            ':periodo'       => $periodo,
+            ':saldo_inicial' => round($saldoInicial, 2),
+        ]);
+    }
+
+    public function listarMovimientosAdmin(int $empresaId, int $cuentaId, string $periodo): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT *
+             FROM conciliacion_admin_movimientos
+             WHERE empresa_id = :empresa_id
+               AND cuenta_bancaria_id = :cuenta_id
+               AND periodo = :periodo
+             ORDER BY COALESCE(fecha, "9999-12-31") ASC, id ASC'
+        );
+        $stmt->execute([
+            ':empresa_id' => $empresaId,
+            ':cuenta_id'  => $cuentaId,
+            ':periodo'    => $periodo,
+        ]);
+        return $stmt->fetchAll();
+    }
+
+    public function agregarMovimientoAdmin(int $empresaId, array $datos): int
+    {
+        $cuentaId   = (int)($datos['cuenta_bancaria_id'] ?? 0);
+        $periodo    = trim((string)($datos['periodo'] ?? ''));
+        $fecha      = trim((string)($datos['fecha'] ?? ''));
+        $cliente    = trim((string)($datos['cliente'] ?? ''));
+        $concepto   = trim((string)($datos['concepto'] ?? ''));
+        $honorarios = round((float)($datos['honorarios'] ?? 0), 2);
+        $pagosTerc  = round((float)($datos['pagos_tercero'] ?? 0), 2);
+        $gastoPorPag= round((float)($datos['gasto_tercero_por_pagar'] ?? 0), 2);
+        $debe       = round((float)($datos['debe'] ?? 0), 2);
+        $haber      = round((float)($datos['haber'] ?? 0), 2);
+
+        if (!$this->obtenerCuentaPorId($cuentaId, $empresaId)) {
+            throw new RuntimeException('Cuenta bancaria no encontrada.');
+        }
+        if (!preg_match('/^\d{4}-\d{2}$/', $periodo)) {
+            throw new RuntimeException('Período inválido.');
+        }
+        if ($fecha !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha)) {
+            throw new RuntimeException('La fecha debe tener formato AAAA-MM-DD.');
+        }
+        if ($concepto === '') {
+            throw new RuntimeException('Debe indicar el concepto del movimiento.');
+        }
+
+        $stmt = $this->db->prepare(
+            'INSERT INTO conciliacion_admin_movimientos
+             (empresa_id, cuenta_bancaria_id, periodo, fecha, cliente, concepto,
+              honorarios, pagos_tercero, gasto_tercero_por_pagar, debe, haber)
+             VALUES
+             (:empresa_id, :cuenta_id, :periodo, :fecha, :cliente, :concepto,
+              :honorarios, :pagos_tercero, :gasto_tercero_por_pagar, :debe, :haber)'
+        );
+        $stmt->execute([
+            ':empresa_id'              => $empresaId,
+            ':cuenta_id'               => $cuentaId,
+            ':periodo'                 => $periodo,
+            ':fecha'                   => $fecha !== '' ? $fecha : null,
+            ':cliente'                 => $cliente !== '' ? mb_substr($cliente, 0, 150) : null,
+            ':concepto'                => mb_substr($concepto, 0, 255),
+            ':honorarios'              => $honorarios,
+            ':pagos_tercero'           => $pagosTerc,
+            ':gasto_tercero_por_pagar' => $gastoPorPag,
+            ':debe'                    => $debe,
+            ':haber'                   => $haber,
+        ]);
+
+        return (int)$this->db->lastInsertId();
+    }
+
+    public function eliminarMovimientoAdmin(int $empresaId, int $id): void
+    {
+        $stmt = $this->db->prepare(
+            'DELETE FROM conciliacion_admin_movimientos WHERE id = :id AND empresa_id = :empresa_id'
+        );
+        $stmt->execute([':id' => $id, ':empresa_id' => $empresaId]);
     }
 }

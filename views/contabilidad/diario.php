@@ -39,7 +39,7 @@ foreach (($asientos ?? []) as $aItem) {
                 Libro Diario y Registro de Asientos Contables
             </h1>
             <p class="text-xs text-slate-400 mt-1">
-                Partida doble estricta (<code class="font-mono text-emerald-700">SUM(debe) === SUM(haber)</code>) bajo el Código de Comercio Venezolano.
+                Partida doble estricta (<code class="font-mono text-emerald-700">Total Debe = Total Haber</code>) bajo el Código de Comercio Venezolano.
             </p>
         </div>
 

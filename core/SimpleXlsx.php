@@ -19,8 +19,72 @@ final class SimpleXlsx
      */
     public static function build(string $sheetName, array $colWidths, array $rows, array $merges = []): string
     {
-        $safeSheet = htmlspecialchars(mb_substr($sheetName, 0, 31), ENT_XML1 | ENT_QUOTES, 'UTF-8');
+        return self::buildMultiSheet([[
+            'name'      => $sheetName,
+            'colWidths' => $colWidths,
+            'rows'      => $rows,
+            'merges'    => $merges,
+        ]]);
+    }
 
+    /**
+     * Genera un libro .xlsx con múltiples hojas individuales.
+     *
+     * @param array<int, array{name: string, colWidths?: array, rows: array, merges?: array}> $sheets
+     */
+    public static function buildMultiSheet(array $sheets): string
+    {
+        $entries = [
+            '_rels/.rels' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+                . '</Relationships>',
+            'xl/styles.xml' => self::buildStylesXml(),
+        ];
+
+        $contentTypesOverrides = '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+            . '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>';
+        $workbookSheetsXml = '';
+        $workbookRelsXml   = '';
+
+        foreach (array_values($sheets) as $i => $sheet) {
+            $num       = $i + 1;
+            $safeSheet = htmlspecialchars(mb_substr((string)($sheet['name'] ?? "Hoja{$num}"), 0, 31), ENT_XML1 | ENT_QUOTES, 'UTF-8');
+            $colWidths = $sheet['colWidths'] ?? [];
+            $rows      = $sheet['rows'] ?? [];
+            $merges    = $sheet['merges'] ?? [];
+
+            $entries["xl/worksheets/sheet{$num}.xml"] = self::buildWorksheetXml($colWidths, $rows, $merges, $num === 1);
+            $contentTypesOverrides .= '<Override PartName="/xl/worksheets/sheet' . $num . '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+            $workbookSheetsXml .= '<sheet name="' . $safeSheet . '" sheetId="' . $num . '" r:id="rId' . $num . '"/>';
+            $workbookRelsXml   .= '<Relationship Id="rId' . $num . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' . $num . '.xml"/>';
+        }
+
+        $stylesRid = count($sheets) + 1;
+        $workbookRelsXml .= '<Relationship Id="rId' . $stylesRid . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>';
+
+        $entries['[Content_Types].xml'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            . '<Default Extension="xml" ContentType="application/xml"/>'
+            . $contentTypesOverrides
+            . '</Types>';
+
+        $entries['xl/workbook.xml'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            . '<sheets>' . $workbookSheetsXml . '</sheets>'
+            . '</workbook>';
+
+        $entries['xl/_rels/workbook.xml.rels'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . $workbookRelsXml
+            . '</Relationships>';
+
+        return self::packZip($entries);
+    }
+
+    private static function buildWorksheetXml(array $colWidths, array $rows, array $merges, bool $selected): string
+    {
         $colsXml = '';
         if (!empty($colWidths)) {
             $colsXml .= '<cols>';
@@ -63,11 +127,9 @@ final class SimpleXlsx
                     $cellsXml .= '<c r="' . $colRef . '" s="' . $style . '" t="inlineStr"><is><t xml:space="preserve">' . $esc . '</t></is></c>';
                 }
             }
-            if ($cellsXml !== '') {
-                $sheetDataXml .= '<row r="' . $rowNum . '">' . $cellsXml . '</row>';
-            } else {
-                $sheetDataXml .= '<row r="' . $rowNum . '"/>';
-            }
+            $sheetDataXml .= $cellsXml !== ''
+                ? '<row r="' . $rowNum . '">' . $cellsXml . '</row>'
+                : '<row r="' . $rowNum . '"/>';
         }
         $sheetDataXml .= '</sheetData>';
 
@@ -80,50 +142,15 @@ final class SimpleXlsx
             $mergesXml .= '</mergeCells>';
         }
 
-        $sheetXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        $selAttr = $selected ? ' tabSelected="1"' : '';
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-            . '<sheetViews><sheetView tabSelected="1" showGridLines="1" workbookViewId="0"/></sheetViews>'
+            . '<sheetViews><sheetView' . $selAttr . ' showGridLines="1" workbookViewId="0"/></sheetViews>'
             . '<sheetFormatPr defaultRowHeight="15"/>'
             . $colsXml
             . $sheetDataXml
             . $mergesXml
             . '</worksheet>';
-
-        $contentTypesXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-            . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-            . '<Default Extension="xml" ContentType="application/xml"/>'
-            . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
-            . '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
-            . '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
-            . '</Types>';
-
-        $relsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
-            . '</Relationships>';
-
-        $workbookXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-            . '<sheets><sheet name="' . $safeSheet . '" sheetId="1" r:id="rId1"/></sheets>'
-            . '</workbook>';
-
-        $workbookRelsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
-            . '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
-            . '</Relationships>';
-
-        $stylesXml = self::buildStylesXml();
-
-        return self::packZip([
-            '[Content_Types].xml'        => $contentTypesXml,
-            '_rels/.rels'                => $relsXml,
-            'xl/workbook.xml'            => $workbookXml,
-            'xl/_rels/workbook.xml.rels' => $workbookRelsXml,
-            'xl/styles.xml'              => $stylesXml,
-            'xl/worksheets/sheet1.xml'   => $sheetXml,
-        ]);
     }
 
     private static function buildStylesXml(): string

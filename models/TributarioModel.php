@@ -54,21 +54,50 @@ final class TributarioModel
         ");
 
         $countConceptos = (int)$this->db->query('SELECT COUNT(*) FROM `conceptos_islr`')->fetchColumn();
-        if ($countConceptos === 0) {
+        if ($countConceptos < 40) {
             $this->db->exec("
                 INSERT IGNORE INTO `conceptos_islr` (`codigo`, `nombre`, `tipo_persona`, `porcentaje_base`, `tarifa_porcentaje`, `aplica_sustraendo`, `activo`) VALUES
-                ('004-PJ', 'Honorarios Profesionales No Mercantiles (Persona Jurídica Domiciliada)', 'PJD', 100.00, 5.00, 0, 1),
-                ('004-PN', 'Honorarios Profesionales No Mercantiles (Persona Natural Residente)', 'PNR', 100.00, 3.00, 1, 1),
-                ('053-PJ', 'Servicios Contratados y Ejecución de Obras (Persona Jurídica Domiciliada)', 'PJD', 100.00, 2.00, 0, 1),
-                ('053-PN', 'Servicios Contratados y Ejecución de Obras (Persona Natural Residente)', 'PNR', 100.00, 1.00, 1, 1),
-                ('012-PJ', 'Canon de Arrendamiento de Bienes Inmuebles (Persona Jurídica Domiciliada)', 'PJD', 100.00, 5.00, 0, 1),
-                ('012-PN', 'Canon de Arrendamiento de Bienes Inmuebles (Persona Natural Residente)', 'PNR', 100.00, 3.00, 1, 1),
-                ('016-PJ', 'Fletes y Servicios de Transporte Nacional (Persona Jurídica Domiciliada)', 'PJD', 100.00, 3.00, 0, 1),
-                ('016-PN', 'Fletes y Servicios de Transporte Nacional (Persona Natural Residente)', 'PNR', 100.00, 1.00, 1, 1),
-                ('020-PJ', 'Servicios de Publicidad y Propaganda (Persona Jurídica Domiciliada)', 'PJD', 100.00, 5.00, 0, 1),
-                ('020-PN', 'Servicios de Publicidad y Propaganda (Persona Natural Residente)', 'PNR', 100.00, 3.00, 1, 1),
-                ('009-PJ', 'Comisiones Mercantiles y de Intermediación (Persona Jurídica Domiciliada)', 'PJD', 100.00, 5.00, 0, 1),
-                ('009-PN', 'Comisiones Mercantiles y de Intermediación (Persona Natural Residente)', 'PNR', 100.00, 3.00, 1, 1)
+                ('002', 'Honorarios Profesionales No Mercantiles (PNR)', 'PNR', 100.00, 3.00, 1, 1),
+                ('003', 'Honorarios Profesionales No Mercantiles (PNNR)', 'PNNR', 90.00, 34.00, 0, 1),
+                ('004', 'Honorarios Profesionales No Mercantiles (PJD)', 'PJD', 100.00, 5.00, 0, 1),
+                ('005', 'Honorarios Profesionales No Mercantiles (PJND)', 'PJND', 90.00, 34.00, 0, 1),
+                ('006', 'Honorarios Profesionales Clínicas / Médicos (PNR)', 'PNR', 100.00, 3.00, 1, 1),
+                ('008', 'Honorarios Profesionales Clínicas / Médicos (PJD)', 'PJD', 100.00, 5.00, 0, 1),
+                ('014', 'Comisiones Mercantiles y Accesorias (PNR)', 'PNR', 100.00, 3.00, 1, 1),
+                ('016', 'Comisiones Mercantiles y Accesorias (PJD)', 'PJD', 100.00, 5.00, 0, 1),
+                ('018', 'Intereses de Capitales Tomados en Préstamo (PNR)', 'PNR', 100.00, 3.00, 1, 1),
+                ('020', 'Intereses de Capitales Tomados en Préstamo (PJD)', 'PJD', 100.00, 5.00, 0, 1),
+                ('021', 'Intereses Pagados a Bancos / Inst. Financieras (PJND)', 'PJND', 100.00, 4.95, 0, 1),
+                ('026', 'Agencias de Noticias Internacionales (PJND)', 'PJND', 15.00, 34.00, 0, 1),
+                ('031', 'Transporte Internacional de Carga (PJND)', 'PJND', 5.00, 34.00, 0, 1),
+                ('032', 'Exhibición de Películas y TV (PNR)', 'PNR', 100.00, 3.00, 1, 1),
+                ('034', 'Exhibición de Películas y TV (PJD)', 'PJD', 100.00, 5.00, 0, 1),
+                ('036', 'Regalías y Participaciones Análogas (PNR)', 'PNR', 100.00, 3.00, 1, 1),
+                ('038', 'Regalías y Participaciones Análogas (PJD)', 'PJD', 100.00, 5.00, 0, 1),
+                ('040', 'Asistencia Técnica (PJND)', 'PJND', 30.00, 34.00, 0, 1),
+                ('042', 'Servicios Tecnológicos (PJND)', 'PJND', 50.00, 34.00, 0, 1),
+                ('046', 'Primas de Seguros y Reaseguros (PJD)', 'PJD', 100.00, 5.00, 0, 1),
+                ('048', 'Ganancias Fortuitas / Loterías / Hipódromos (PNR/PJD)', 'PJD', 100.00, 34.00, 0, 1),
+                ('050', 'Premios de Propietarios de Animales de Carrera (PNR)', 'PNR', 100.00, 3.00, 1, 1),
+                ('051', 'Premios de Propietarios de Animales de Carrera (PJD)', 'PJD', 100.00, 5.00, 0, 1),
+                ('052', 'Ejecución de Obras y Prestación de Servicios (PNR)', 'PNR', 100.00, 1.00, 1, 1),
+                ('054', 'Ejecución de Obras y Prestación de Servicios (PNNR)', 'PNNR', 100.00, 34.00, 0, 1),
+                ('055', 'Ejecución de Obras y Prestación de Servicios (PJD)', 'PJD', 100.00, 2.00, 0, 1),
+                ('', 'Ejecución de Obras y Prestación de Servicios (PJND)', 'PJND', 100.00, 34.00, 0, 1),
+                ('056', 'Arrendamiento de Bienes Inmuebles (PNR)', 'PNR', 100.00, 3.00, 1, 1),
+                ('058', 'Arrendamiento de Bienes Inmuebles (PJD)', 'PJD', 100.00, 5.00, 0, 1),
+                ('060', 'Arrendamiento de Bienes Muebles (PNR)', 'PNR', 100.00, 3.00, 1, 1),
+                ('062', 'Arrendamiento de Bienes Muebles (PJD)', 'PJD', 100.00, 5.00, 0, 1),
+                ('064', 'Pagos con Tarjetas de Crédito / Débito (PNR)', 'PNR', 100.00, 3.00, 1, 1),
+                ('066', 'Pagos con Tarjetas de Crédito / Débito (PJD)', 'PJD', 100.00, 5.00, 0, 1),
+                ('068', 'Gastos de Transporte / Fletes Nacionales (PNR)', 'PNR', 100.00, 1.00, 1, 1),
+                ('072', 'Gastos de Transporte / Fletes Nacionales (PJD)', 'PJD', 100.00, 3.00, 0, 1),
+                ('', 'Empresas de Seguros por Reparaciones/Servicios (PNR)', 'PNR', 100.00, 3.00, 1, 1),
+                ('074', 'Empresas de Seguros por Reparaciones/Servicios (PJD)', 'PJD', 100.00, 5.00, 0, 1),
+                ('076', 'Adquisición de Fondos de Comercio (PNR)', 'PNR', 100.00, 3.00, 1, 1),
+                ('078', 'Adquisición de Fondos de Comercio (PJD)', 'PJD', 100.00, 5.00, 0, 1),
+                ('080', 'Publicidad y Propaganda (PNR)', 'PNR', 100.00, 3.00, 1, 1),
+                ('082', 'Publicidad y Propaganda (PJD)', 'PJD', 100.00, 5.00, 0, 1)
             ");
         }
 
@@ -108,10 +137,16 @@ final class TributarioModel
         $this->agregarColumnaSiNoExiste('retenciones_islr', 'direccion_beneficiario', 'VARCHAR(255) NULL DEFAULT NULL AFTER `nombre_beneficiario`');
         $this->agregarColumnaSiNoExiste('retenciones_islr', 'email_beneficiario', 'VARCHAR(150) NULL DEFAULT NULL AFTER `direccion_beneficiario`');
         $this->agregarColumnaSiNoExiste('retenciones_islr', 'tasa_bcv', 'DECIMAL(18,4) NOT NULL DEFAULT 1.0000 AFTER `email_beneficiario`');
+        $this->agregarColumnaSiNoExiste('retenciones_islr', 'fecha_entrega', 'DATE NULL DEFAULT NULL AFTER `fecha_emision`');
+        $this->agregarColumnaSiNoExiste('retenciones_islr', 'fecha_documento', 'DATE NULL DEFAULT NULL AFTER `numero_control`');
         $this->agregarColumnaSiNoExiste('retenciones_islr', 'numero_factura', 'VARCHAR(40) NULL DEFAULT NULL AFTER `descripcion_concepto`');
         $this->agregarColumnaSiNoExiste('retenciones_islr', 'numero_control', 'VARCHAR(40) NULL DEFAULT NULL AFTER `numero_factura`');
         $this->agregarColumnaSiNoExiste('retenciones_islr', 'monto_total_factura', 'DECIMAL(18,2) NOT NULL DEFAULT 0.00 AFTER `numero_control`');
         $this->agregarColumnaSiNoExiste('retenciones_islr', 'monto_exento', 'DECIMAL(18,2) NOT NULL DEFAULT 0.00 AFTER `monto_total_factura`');
+        $this->agregarColumnaSiNoExiste('retenciones_islr', 'porcentaje_base', 'DECIMAL(5,2) NOT NULL DEFAULT 100.00 AFTER `base_imponible`');
+        $this->agregarColumnaSiNoExiste('retenciones_islr', 'impuesto_causado', 'DECIMAL(18,2) NOT NULL DEFAULT 0.00 AFTER `porcentaje_islr`');
+        $this->agregarColumnaSiNoExiste('retenciones_islr', 'valor_ut_aplicado', 'DECIMAL(18,2) NOT NULL DEFAULT 0.00 AFTER `sustraendo`');
+        $this->agregarColumnaSiNoExiste('retenciones_islr', 'neto_pagar', 'DECIMAL(18,2) NOT NULL DEFAULT 0.00 AFTER `monto_retenido`');
 
         // Sincronizar datos de muestra de la Fase 1 si existen
         $this->db->exec("
@@ -1027,7 +1062,7 @@ final class TributarioModel
     public function listarConceptosIslr(): array
     {
         return $this->db->query(
-            'SELECT * FROM conceptos_islr WHERE activo = 1 ORDER BY codigo ASC'
+            "SELECT * FROM conceptos_islr WHERE activo = 1 ORDER BY (codigo = '') ASC, codigo ASC, id ASC"
         )->fetchAll();
     }
 
@@ -1090,6 +1125,14 @@ final class TributarioModel
         $cfg = $this->obtenerConfiguracionFiscal($empresaId);
 
         $fechaEmision   = trim((string)($datos['fecha_emision'] ?? date('Y-m-d')));
+        $fechaEntrega   = trim((string)($datos['fecha_entrega'] ?? $fechaEmision));
+        if ($fechaEntrega === '') {
+            $fechaEntrega = $fechaEmision;
+        }
+        $fechaDocumento = trim((string)($datos['fecha_documento'] ?? $fechaEmision));
+        if ($fechaDocumento === '') {
+            $fechaDocumento = $fechaEmision;
+        }
         $periodoFiscal  = trim((string)($datos['periodo_fiscal'] ?? substr($fechaEmision, 0, 7)));
         $rifBenef       = strtoupper(trim((string)($datos['rif_beneficiario'] ?? '')));
         $nombreBenef    = trim((string)($datos['nombre_beneficiario'] ?? ''));
@@ -1097,13 +1140,14 @@ final class TributarioModel
         $dirBenef       = trim((string)($datos['direccion_beneficiario'] ?? ''));
         $tasaBcv        = round((float)($datos['tasa_bcv'] ?? 0), 4);
         $tipoPersona    = strtoupper(trim((string)($datos['tipo_persona'] ?? 'PJD')));
-        $codigoConcepto = trim((string)($datos['codigo_concepto'] ?? '004-PJ'));
-        $descConcepto   = trim((string)($datos['descripcion_concepto'] ?? 'Honorarios Profesionales'));
+        $codigoConcepto = trim((string)($datos['codigo_concepto'] ?? '004'));
+        $descConcepto   = trim((string)($datos['descripcion_concepto'] ?? 'Honorarios Profesionales No Mercantiles (PJD)'));
         $numFactura     = trim((string)($datos['numero_factura'] ?? ''));
         $numControl     = trim((string)($datos['numero_control'] ?? ''));
         $montoTotal     = round((float)($datos['monto_total_factura'] ?? 0), 2);
         $montoExento    = round((float)($datos['monto_exento'] ?? 0), 2);
         $baseImponible  = round((float)($datos['base_imponible'] ?? 0), 2);
+        $porcentajeBase = round((float)($datos['porcentaje_base'] ?? 100.00), 2);
         $porcentajeIslr = round((float)($datos['porcentaje_islr'] ?? 5.00), 2);
         $aplicaSustraendo = !empty($datos['aplica_sustraendo']) || $tipoPersona === 'PNR';
 
@@ -1111,8 +1155,8 @@ final class TributarioModel
             throw new RuntimeException('El RIF del beneficiario debe tener el formato SENIAT (Ej: J-40206401-2 o V-12345678-9).');
         }
 
-        if ($emailBenef === '' || !filter_var($emailBenef, FILTER_VALIDATE_EMAIL)) {
-            throw new RuntimeException('Según la Providencia SNAT/2026/00093, el correo electrónico válido del sujeto retenido es obligatorio.');
+        if ($emailBenef !== '' && !filter_var($emailBenef, FILTER_VALIDATE_EMAIL)) {
+            throw new RuntimeException('Si ingresa un correo electrónico para el sujeto retenido, debe tener un formato válido.');
         }
 
         if ($tasaBcv <= 0) {
@@ -1124,34 +1168,35 @@ final class TributarioModel
         }
 
         // Cálculo de Sustraendo según Decreto 1.808: UT * Factor (83.3334) * (Porcentaje / 100)
+        $ut = (float)$cfg['valor_unidad_tributaria'];
         $sustraendo = 0.00;
         if ($aplicaSustraendo && $tipoPersona === 'PNR') {
-            $ut     = (float)$cfg['valor_unidad_tributaria'];
             $factor = (float)$cfg['factor_sustraendo_islr'];
             $sustraendo = round($ut * $factor * ($porcentajeIslr / 100), 2);
         }
 
-        $impuestoBruto = round($baseImponible * ($porcentajeIslr / 100), 2);
-        $montoRetenido = max(0.00, round($impuestoBruto - $sustraendo, 2));
+        $impuestoCausado = round($baseImponible * ($porcentajeIslr / 100), 2);
+        $montoRetenido   = max(0.00, round($impuestoCausado - $sustraendo, 2));
 
         if ($montoTotal <= 0) {
             $montoTotal = $baseImponible + $montoExento;
         }
+        $netoPagar = max(0.00, round($montoTotal - $montoRetenido, 2));
 
         $numeroComprobante = $this->generarCorrelativoIslr($empresaId, $periodoFiscal);
 
         $sql = 'INSERT INTO retenciones_islr (
-                    empresa_id, numero_comprobante, fecha_emision, periodo_fiscal,
+                    empresa_id, numero_comprobante, fecha_emision, fecha_entrega, periodo_fiscal,
                     rif_beneficiario, nombre_beneficiario, email_beneficiario, direccion_beneficiario, tasa_bcv,
                     tipo_persona, codigo_concepto, descripcion_concepto,
-                    numero_factura, numero_control, monto_total_factura, monto_exento,
-                    base_imponible, porcentaje_islr, sustraendo, monto_retenido, estado
+                    numero_factura, numero_control, fecha_documento, monto_total_factura, monto_exento,
+                    base_imponible, porcentaje_base, porcentaje_islr, impuesto_causado, sustraendo, valor_ut_aplicado, monto_retenido, neto_pagar, estado
                 ) VALUES (
-                    :empresa_id, :numero_comprobante, :fecha_emision, :periodo_fiscal,
+                    :empresa_id, :numero_comprobante, :fecha_emision, :fecha_entrega, :periodo_fiscal,
                     :rif_beneficiario, :nombre_beneficiario, :email_beneficiario, :direccion_beneficiario, :tasa_bcv,
                     :tipo_persona, :codigo_concepto, :descripcion_concepto,
-                    :numero_factura, :numero_control, :monto_total_factura, :monto_exento,
-                    :base_imponible, :porcentaje_islr, :sustraendo, :monto_retenido, "EMITIDO"
+                    :numero_factura, :numero_control, :fecha_documento, :monto_total_factura, :monto_exento,
+                    :base_imponible, :porcentaje_base, :porcentaje_islr, :impuesto_causado, :sustraendo, :valor_ut_aplicado, :monto_retenido, :neto_pagar, "EMITIDO"
                 )';
 
         $stmt = $this->db->prepare($sql);
@@ -1159,10 +1204,11 @@ final class TributarioModel
             ':empresa_id'             => $empresaId,
             ':numero_comprobante'     => $numeroComprobante,
             ':fecha_emision'          => $fechaEmision,
+            ':fecha_entrega'          => $fechaEntrega,
             ':periodo_fiscal'         => $periodoFiscal,
             ':rif_beneficiario'       => $rifBenef,
             ':nombre_beneficiario'    => $nombreBenef,
-            ':email_beneficiario'     => $emailBenef,
+            ':email_beneficiario'     => $emailBenef !== '' ? $emailBenef : null,
             ':direccion_beneficiario' => $dirBenef ?: null,
             ':tasa_bcv'               => $tasaBcv,
             ':tipo_persona'           => in_array($tipoPersona, ['PNR', 'PNNR', 'PJD', 'PJND'], true) ? $tipoPersona : 'PJD',
@@ -1170,19 +1216,26 @@ final class TributarioModel
             ':descripcion_concepto'   => $descConcepto,
             ':numero_factura'         => $numFactura ?: null,
             ':numero_control'         => $numControl ?: null,
+            ':fecha_documento'        => $fechaDocumento,
             ':monto_total_factura'    => $montoTotal,
             ':monto_exento'           => $montoExento,
             ':base_imponible'         => $baseImponible,
+            ':porcentaje_base'        => $porcentajeBase,
             ':porcentaje_islr'        => $porcentajeIslr,
+            ':impuesto_causado'       => $impuestoCausado,
             ':sustraendo'             => $sustraendo,
+            ':valor_ut_aplicado'      => $ut,
             ':monto_retenido'         => $montoRetenido,
+            ':neto_pagar'             => $netoPagar,
         ]);
 
         return [
             'id'                 => (int)$this->db->lastInsertId(),
             'numero_comprobante' => $numeroComprobante,
+            'impuesto_causado'   => $impuestoCausado,
             'sustraendo'         => $sustraendo,
             'monto_retenido'     => $montoRetenido,
+            'neto_pagar'         => $netoPagar,
         ];
     }
 
@@ -1312,6 +1365,14 @@ final class TributarioModel
         $cfg = $this->obtenerConfiguracionFiscal($empresaId);
 
         $fechaEmision   = trim((string)($datos['fecha_emision'] ?? $actual['fecha_emision']));
+        $fechaEntrega   = trim((string)($datos['fecha_entrega'] ?? ($actual['fecha_entrega'] ?? $fechaEmision)));
+        if ($fechaEntrega === '') {
+            $fechaEntrega = $fechaEmision;
+        }
+        $fechaDocumento = trim((string)($datos['fecha_documento'] ?? ($actual['fecha_documento'] ?? $fechaEmision)));
+        if ($fechaDocumento === '') {
+            $fechaDocumento = $fechaEmision;
+        }
         $rifBenef       = strtoupper(trim((string)($datos['rif_beneficiario'] ?? $actual['rif_beneficiario'])));
         $nombreBenef    = trim((string)($datos['nombre_beneficiario'] ?? $actual['nombre_beneficiario']));
         $emailBenef     = trim((string)($datos['email_beneficiario'] ?? ($actual['email_beneficiario'] ?? '')));
@@ -1327,8 +1388,8 @@ final class TributarioModel
         if (!preg_match('/^[VEJGP]-\d{8}-\d$/', $rifBenef)) {
             throw new RuntimeException('El RIF del beneficiario debe tener el formato SENIAT (Ej: J-40206401-2).');
         }
-        if ($emailBenef === '' || !filter_var($emailBenef, FILTER_VALIDATE_EMAIL)) {
-            throw new RuntimeException('El correo electrónico válido del sujeto retenido es obligatorio (SNAT/2026/00093).');
+        if ($emailBenef !== '' && !filter_var($emailBenef, FILTER_VALIDATE_EMAIL)) {
+            throw new RuntimeException('Si ingresa un correo electrónico para el sujeto retenido, debe tener un formato válido.');
         }
         if ($nombreBenef === '' || $baseImponible <= 0) {
             throw new RuntimeException('Nombre del beneficiario y Base Imponible (> 0) son obligatorios.');
@@ -1337,15 +1398,21 @@ final class TributarioModel
             $tasaBcv = 1.0000;
         }
 
+        $ut = (float)$cfg['valor_unidad_tributaria'];
         $sustraendo = 0.00;
         if ($tipoPersona === 'PNR') {
-            $sustraendo = round((float)$cfg['valor_unidad_tributaria'] * (float)$cfg['factor_sustraendo_islr'] * ($porcentajeIslr / 100), 2);
+            $sustraendo = round($ut * (float)$cfg['factor_sustraendo_islr'] * ($porcentajeIslr / 100), 2);
         }
-        $montoRetenido = max(0.00, round(($baseImponible * ($porcentajeIslr / 100)) - $sustraendo, 2));
+        $impuestoCausado = round($baseImponible * ($porcentajeIslr / 100), 2);
+        $montoRetenido   = max(0.00, round($impuestoCausado - $sustraendo, 2));
+        $montoTotalFinal = $montoTotal > 0 ? $montoTotal : $baseImponible;
+        $netoPagar       = max(0.00, round($montoTotalFinal - $montoRetenido, 2));
 
         $stmt = $this->db->prepare(
             'UPDATE retenciones_islr
              SET fecha_emision = :fecha,
+                 fecha_entrega = :fecha_entrega,
+                 fecha_documento = :fecha_documento,
                  rif_beneficiario = :rif,
                  nombre_beneficiario = :nombre,
                  email_beneficiario = :email,
@@ -1357,27 +1424,35 @@ final class TributarioModel
                  monto_total_factura = :monto_total,
                  base_imponible = :base,
                  porcentaje_islr = :porc,
+                 impuesto_causado = :impuesto_causado,
                  sustraendo = :sustraendo,
-                 monto_retenido = :retenido
+                 valor_ut_aplicado = :valor_ut,
+                 monto_retenido = :retenido,
+                 neto_pagar = :neto_pagar
              WHERE id = :id AND empresa_id = :empresa_id'
         );
         $stmt->execute([
-            ':fecha'        => $fechaEmision,
-            ':rif'          => $rifBenef,
-            ':nombre'       => $nombreBenef,
-            ':email'        => $emailBenef,
-            ':dir'          => $dirBenef ?: null,
-            ':tasa_bcv'     => $tasaBcv,
-            ':tipo_persona' => in_array($tipoPersona, ['PNR', 'PNNR', 'PJD', 'PJND'], true) ? $tipoPersona : 'PJD',
-            ':num_fac'      => $numFactura ?: null,
-            ':num_ctrl'     => $numControl ?: null,
-            ':monto_total'  => $montoTotal > 0 ? $montoTotal : $baseImponible,
-            ':base'         => $baseImponible,
-            ':porc'         => $porcentajeIslr,
-            ':sustraendo'   => $sustraendo,
-            ':retenido'     => $montoRetenido,
-            ':id'           => $id,
-            ':empresa_id'   => $empresaId,
+            ':fecha'            => $fechaEmision,
+            ':fecha_entrega'    => $fechaEntrega,
+            ':fecha_documento'  => $fechaDocumento,
+            ':rif'              => $rifBenef,
+            ':nombre'           => $nombreBenef,
+            ':email'            => $emailBenef !== '' ? $emailBenef : null,
+            ':dir'              => $dirBenef ?: null,
+            ':tasa_bcv'         => $tasaBcv,
+            ':tipo_persona'     => in_array($tipoPersona, ['PNR', 'PNNR', 'PJD', 'PJND'], true) ? $tipoPersona : 'PJD',
+            ':num_fac'          => $numFactura ?: null,
+            ':num_ctrl'         => $numControl ?: null,
+            ':monto_total'      => $montoTotalFinal,
+            ':base'             => $baseImponible,
+            ':porc'             => $porcentajeIslr,
+            ':impuesto_causado' => $impuestoCausado,
+            ':sustraendo'       => $sustraendo,
+            ':valor_ut'         => $ut,
+            ':retenido'         => $montoRetenido,
+            ':neto_pagar'       => $netoPagar,
+            ':id'               => $id,
+            ':empresa_id'       => $empresaId,
         ]);
 
         return ['sustraendo' => $sustraendo, 'monto_retenido' => $montoRetenido];

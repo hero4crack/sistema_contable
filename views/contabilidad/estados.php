@@ -547,10 +547,10 @@ $tab = $tabActiva ?? 'comprobacion';
         $desdeFmt = date('d/m/Y', strtotime($fechaDesde));
         $hastaFmt = date('d/m/Y', strtotime($fechaHasta));
         ?>
-        <div class="rounded-2xl bg-white border border-slate-200 shadow-xl p-6 overflow-x-auto">
-            <div class="grid grid-cols-1 xl:grid-cols-2 gap-8 min-w-[900px]">
-                <!-- Izquierda: ESTADO DE RESULTADO -->
-                <div>
+        <div class="space-y-6">
+            <div class="rounded-2xl bg-white border border-slate-200 shadow-xl p-6 overflow-x-auto">
+                <!-- Hoja 1: ESTADO DE RESULTADO -->
+                <div class="max-w-3xl mx-auto">
                     <div class="text-center font-bold text-slate-900 mb-3 leading-snug">
                         <p class="text-xs uppercase"><?= e((string)($emp['razon_social'] ?? '')) ?></p>
                         <p class="text-xs uppercase">ESTADO DE RESULTADO</p>
@@ -610,9 +610,11 @@ $tab = $tabActiva ?? 'comprobacion';
                         </tbody>
                     </table>
                 </div>
+            </div>
 
-                <!-- Derecha: ESTADO DE SITUACIÓN FINANCIERA -->
-                <div>
+            <div class="rounded-2xl bg-white border border-slate-200 shadow-xl p-6 overflow-x-auto">
+                <!-- Hoja 2: ESTADO DE SITUACIÓN FINANCIERA -->
+                <div class="max-w-3xl mx-auto">
                     <div class="text-center font-bold text-slate-900 mb-3 leading-snug">
                         <p class="text-xs uppercase"><?= e((string)($emp['razon_social'] ?? '')) ?></p>
                         <p class="text-xs uppercase">ESTADO DE SITUACIÓN FINANCIERA</p>

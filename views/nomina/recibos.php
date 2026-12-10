@@ -72,7 +72,13 @@ declare(strict_types=1);
         </form>
 
         <?php if (!$nominaSeleccionada): ?>
-            <p class="text-xs text-slate-500 py-8 text-center">No hay lotes de nómina procesados en esta empresa.</p>
+            <div class="py-8 text-center space-y-2">
+                <p class="text-xs text-slate-500">No hay lotes de nómina procesados en esta empresa.</p>
+                <a href="<?= e(route_url('nomina', 'index')) ?>"
+                   class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition-colors">
+                    Ir a Procesar Nómina →
+                </a>
+            </div>
         <?php else: ?>
             <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse text-xs">

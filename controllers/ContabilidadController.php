@@ -671,47 +671,42 @@ final class ContabilidadController extends Controller
         $der[] = ['txt' => 'Total Patrimonio', 'h' => (float)($bg['total_patrimonio'] ?? 0), 'style' => 'subtot', 'align' => 'center'];
         $der[] = ['txt' => 'TOTAL PASIVO Y PATRIMONIO', 'i' => (float)($bg['total_pasivo_patrimonio'] ?? 0), 'style' => 'grand', 'align' => 'center'];
 
-        $totalFilas = max(count($izq), count($der));
         $desdeFmt   = date('d/m/Y', strtotime($desde));
         $hastaFmt   = date('d/m/Y', strtotime($hasta));
         $filename   = sprintf('Estado_Situacion_Financiera_%s_%s.xlsx', $empresa['rif'], $hasta);
 
-        $rows = [];
-        $rows[] = [
-            ['v' => mb_strtoupper((string)$empresa['razon_social']), 's' => 2, 't' => 's'],
-            null, null, null,
-            ['v' => mb_strtoupper((string)$empresa['razon_social']), 's' => 2, 't' => 's'],
+        // Hoja 1: Estado de Resultado (columnas A-D)
+        $rowsEr = [
+            [['v' => mb_strtoupper((string)$empresa['razon_social']), 's' => 2, 't' => 's']],
+            [['v' => 'ESTADO DE RESULTADO', 's' => 2, 't' => 's']],
+            [['v' => "DESDE EL {$desdeFmt} HASTA EL {$hastaFmt}", 's' => 2, 't' => 's']],
+            [],
         ];
-        $rows[] = [
-            ['v' => 'ESTADO DE RESULTADO', 's' => 2, 't' => 's'],
-            null, null, null,
-            ['v' => 'ESTADO DE SITUACIÓN FINANCIERA', 's' => 2, 't' => 's'],
-        ];
-        $rows[] = [
-            ['v' => "DESDE EL {$desdeFmt} HASTA EL {$hastaFmt}", 's' => 2, 't' => 's'],
-            null, null, null,
-            ['v' => "AL {$hastaFmt}", 's' => 2, 't' => 's'],
-        ];
-        $rows[] = [];
-
-        for ($i = 0; $i < $totalFilas; $i++) {
-            $L = $izq[$i] ?? [];
-            $R = $der[$i] ?? [];
+        foreach ($izq as $L) {
             $lStyle = (string)($L['style'] ?? '');
-            $rStyle = (string)($R['style'] ?? '');
-
             $lTxtStyle = $lStyle === 'sec' ? 15 : (in_array($lStyle, ['tot', 'bold'], true) ? (!empty($L['align']) ? 2 : 1) : 0);
-            $rTxtStyle = $rStyle === 'sec' ? 15 : (in_array($rStyle, ['subtot', 'bold', 'grand'], true) ? (!empty($R['align']) ? 2 : 1) : 0);
-
             $dStyle = $lStyle === 'tot' ? 13 : ($lStyle === 'bold' ? 16 : 12);
-            $hStyle = $rStyle === 'subtot' ? 13 : 12;
-            $iStyle = $rStyle === 'grand' ? 14 : 12;
-
-            $rows[] = [
+            $rowsEr[] = [
                 isset($L['txt']) ? ['v' => (string)$L['txt'], 's' => $lTxtStyle, 't' => 's'] : null,
                 isset($L['b']) ? ['v' => round((float)$L['b'], 2), 's' => 12, 't' => 'n'] : null,
                 isset($L['c']) ? ['v' => round((float)$L['c'], 2), 's' => 12, 't' => 'n'] : null,
                 isset($L['d']) ? ['v' => round((float)$L['d'], 2), 's' => $dStyle, 't' => 'n'] : null,
+            ];
+        }
+
+        // Hoja 2: Estado de Situación Financiera (columnas A-E)
+        $rowsBg = [
+            [['v' => mb_strtoupper((string)$empresa['razon_social']), 's' => 2, 't' => 's']],
+            [['v' => 'ESTADO DE SITUACIÓN FINANCIERA', 's' => 2, 't' => 's']],
+            [['v' => "AL {$hastaFmt}", 's' => 2, 't' => 's']],
+            [],
+        ];
+        foreach ($der as $R) {
+            $rStyle = (string)($R['style'] ?? '');
+            $rTxtStyle = $rStyle === 'sec' ? 15 : (in_array($rStyle, ['subtot', 'bold', 'grand'], true) ? (!empty($R['align']) ? 2 : 1) : 0);
+            $hStyle = $rStyle === 'subtot' ? 13 : 12;
+            $iStyle = $rStyle === 'grand' ? 14 : 12;
+            $rowsBg[] = [
                 isset($R['txt']) ? ['v' => (string)$R['txt'], 's' => $rTxtStyle, 't' => 's'] : null,
                 null,
                 isset($R['g']) ? ['v' => round((float)$R['g'], 2), 's' => 12, 't' => 'n'] : null,
@@ -720,8 +715,20 @@ final class ContabilidadController extends Controller
             ];
         }
 
-        $merges = ['A1:D1', 'E1:I1', 'A2:D2', 'E2:I2', 'A3:D3', 'E3:I3'];
-        $xlsx = \Core\SimpleXlsx::build('Estados Financieros', [34, 14, 15, 16, 36, 4, 15, 16, 17], $rows, $merges);
+        $xlsx = \Core\SimpleXlsx::buildMultiSheet([
+            [
+                'name'      => 'Estado de Resultado',
+                'colWidths' => [38, 14, 16, 17],
+                'rows'      => $rowsEr,
+                'merges'    => ['A1:D1', 'A2:D2', 'A3:D3'],
+            ],
+            [
+                'name'      => 'Situacion Financiera',
+                'colWidths' => [38, 4, 16, 17, 18],
+                'rows'      => $rowsBg,
+                'merges'    => ['A1:E1', 'A2:E2', 'A3:E3'],
+            ],
+        ]);
 
         header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         header('Content-Disposition: attachment; filename="' . $filename . '"');

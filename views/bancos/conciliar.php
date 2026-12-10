@@ -43,6 +43,10 @@ $estatusConc    = (string)($conciliacionActual['estatus'] ?? 'Borrador');
                 ← Volver a Cuentas y Auxiliar
             </a>
             <?php if ($cuentaSeleccionada): ?>
+                <a href="<?= e(route_url('bancos', 'conciliarAdmin', ['cuenta_id' => $cuentaSeleccionada['id'], 'periodo' => $periodo])) ?>"
+                   class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 transition-colors">
+                    Conciliación Administrativa
+                </a>
                 <a href="<?= e(route_url('bancos', 'conciliacionExcel', ['cuenta_id' => $cuentaSeleccionada['id'], 'periodo' => $periodo])) ?>"
                    class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 transition-colors">
                     Descargar Excel (.xlsx)
@@ -96,8 +100,12 @@ $estatusConc    = (string)($conciliacionActual['estatus'] ?? 'Borrador');
     </form>
 
     <?php if (!$cuentaSeleccionada): ?>
-        <div class="rounded-2xl bg-white border border-slate-200 p-10 text-center text-sm text-slate-500">
-            Debe registrar al menos una cuenta bancaria para iniciar la conciliación.
+        <div class="rounded-2xl bg-white border border-slate-200 p-10 text-center space-y-3">
+            <p class="text-sm text-slate-600">Debe registrar al menos una cuenta bancaria para iniciar la conciliación.</p>
+            <a href="<?= e(route_url('bancos', 'index')) ?>"
+               class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white transition-colors">
+                Ir a Enlace Bancario para registrar cuenta →
+            </a>
         </div>
     <?php else: ?>
 

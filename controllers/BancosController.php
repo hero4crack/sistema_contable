@@ -865,4 +865,294 @@ final class BancosController extends Controller
         }
         return round(abs((float)$limpio), 2);
     }
+
+    // =========================================================================
+    // CONCILIACIÓN BANCARIA ADMINISTRATIVA (LIBRO BANCO POR CLIENTE)
+    // =========================================================================
+
+    public function conciliarAdmin(): void
+    {
+        $this->requireAuth();
+        $empresaId = $this->requireEmpresaActiva();
+
+        $empresaModel = new EmpresaModel();
+        $empresa      = $empresaModel->obtenerPorId($empresaId);
+        $bancoModel   = new BancoModel();
+
+        $cuentas  = $bancoModel->listarCuentas($empresaId);
+        $cuentaId = (int)($_POST['cuenta_id'] ?? $_GET['cuenta_id'] ?? 0);
+        if ($cuentaId <= 0 && !empty($cuentas)) {
+            $cuentaId = (int)$cuentas[0]['id'];
+        }
+
+        $periodo = trim((string)($_POST['periodo'] ?? $_GET['periodo'] ?? ($empresa['periodo_fiscal_activo'] ?? date('Y-m'))));
+        if (!preg_match('/^\d{4}-\d{2}$/', $periodo)) {
+            $periodo = date('Y-m');
+        }
+
+        $cuentaSeleccionada = $cuentaId > 0 ? $bancoModel->obtenerCuentaPorId($cuentaId, $empresaId) : null;
+        $saldoInicial       = 0.00;
+        $movimientosAdmin   = [];
+
+        if ($cuentaSeleccionada) {
+            $saldoInicial     = $bancoModel->obtenerSaldoInicialAdmin($empresaId, (int)$cuentaSeleccionada['id'], $periodo);
+            $movimientosAdmin = $bancoModel->listarMovimientosAdmin($empresaId, (int)$cuentaSeleccionada['id'], $periodo);
+        }
+
+        $this->render('bancos/conciliar_admin', [
+            'tituloPagina'       => 'Conciliación Bancaria Administrativa | ' . APP_NAME,
+            'moduloActivo'       => 'bancos_conciliar_admin',
+            'cuentas'            => $cuentas,
+            'cuentaSeleccionada' => $cuentaSeleccionada,
+            'periodo'            => $periodo,
+            'saldoInicial'       => $saldoInicial,
+            'movimientosAdmin'   => $movimientosAdmin,
+        ]);
+    }
+
+    public function guardarSaldoInicialAdmin(): void
+    {
+        $this->requireAuth();
+        $this->requireRole(['admin', 'contador']);
+        $this->requirePost();
+        $this->requireCsrf();
+
+        $empresaId = $this->requireEmpresaActiva();
+        $payload   = $this->getJsonInput();
+        if (empty($payload)) {
+            $payload = $_POST;
+        }
+
+        try {
+            $bancoModel = new BancoModel();
+            $bancoModel->guardarSaldoInicialAdmin(
+                $empresaId,
+                (int)($payload['cuenta_bancaria_id'] ?? 0),
+                trim((string)($payload['periodo'] ?? '')),
+                (float)($payload['saldo_inicial'] ?? 0)
+            );
+            $this->json(['ok' => true, 'message' => 'Saldo inicial actualizado correctamente.']);
+        } catch (Throwable $e) {
+            $this->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        }
+    }
+
+    public function agregarMovimientoAdmin(): void
+    {
+        $this->requireAuth();
+        $this->requireRole(['admin', 'contador']);
+        $this->requirePost();
+        $this->requireCsrf();
+
+        $empresaId = $this->requireEmpresaActiva();
+        $payload   = $this->getJsonInput();
+        if (empty($payload)) {
+            $payload = $_POST;
+        }
+
+        try {
+            $bancoModel = new BancoModel();
+            $id = $bancoModel->agregarMovimientoAdmin($empresaId, $payload);
+            $this->json(['ok' => true, 'id' => $id, 'message' => 'Movimiento administrativo registrado.']);
+        } catch (Throwable $e) {
+            $this->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        }
+    }
+
+    public function eliminarMovimientoAdmin(): void
+    {
+        $this->requireAuth();
+        $this->requireRole(['admin', 'contador']);
+        $this->requirePost();
+        $this->requireCsrf();
+
+        $empresaId = $this->requireEmpresaActiva();
+        $payload   = $this->getJsonInput();
+        if (empty($payload)) {
+            $payload = $_POST;
+        }
+
+        try {
+            $id = (int)($payload['id'] ?? 0);
+            if ($id <= 0) {
+                throw new RuntimeException('Movimiento inválido.');
+            }
+            $bancoModel = new BancoModel();
+            $bancoModel->eliminarMovimientoAdmin($empresaId, $id);
+            $this->json(['ok' => true, 'message' => 'Movimiento eliminado.']);
+        } catch (Throwable $e) {
+            $this->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        }
+    }
+
+    public function conciliacionAdminPrint(): void
+    {
+        $this->requireAuth();
+        $empresaId = $this->requireEmpresaActiva();
+
+        $empresaModel = new EmpresaModel();
+        $empresa      = $empresaModel->obtenerPorId($empresaId);
+        $bancoModel   = new BancoModel();
+
+        $cuentaId = (int)($_GET['cuenta_id'] ?? 0);
+        $periodo  = trim((string)($_GET['periodo'] ?? ($empresa['periodo_fiscal_activo'] ?? date('Y-m'))));
+        if (!preg_match('/^\d{4}-\d{2}$/', $periodo)) {
+            $periodo = date('Y-m');
+        }
+
+        $cuenta = $bancoModel->obtenerCuentaPorId($cuentaId, $empresaId);
+        if (!$cuenta) {
+            http_response_code(404);
+            exit('Cuenta bancaria no encontrada.');
+        }
+
+        $saldoInicial     = $bancoModel->obtenerSaldoInicialAdmin($empresaId, $cuentaId, $periodo);
+        $movimientosAdmin = $bancoModel->listarMovimientosAdmin($empresaId, $cuentaId, $periodo);
+
+        $this->render('bancos/conciliacion_admin_print', [
+            'empresa'          => $empresa,
+            'empresaActiva'    => $empresa,
+            'cuenta'           => $cuenta,
+            'periodo'          => $periodo,
+            'saldoInicial'     => $saldoInicial,
+            'movimientosAdmin' => $movimientosAdmin,
+        ], false);
+    }
+
+    public function conciliacionAdminExcel(): void
+    {
+        $this->requireAuth();
+        $empresaId = $this->requireEmpresaActiva();
+
+        $empresaModel = new EmpresaModel();
+        $empresa      = $empresaModel->obtenerPorId($empresaId);
+        $bancoModel   = new BancoModel();
+
+        $cuentaId = (int)($_GET['cuenta_id'] ?? 0);
+        $periodo  = trim((string)($_GET['periodo'] ?? ($empresa['periodo_fiscal_activo'] ?? date('Y-m'))));
+        if (!preg_match('/^\d{4}-\d{2}$/', $periodo)) {
+            $periodo = date('Y-m');
+        }
+
+        $cuenta = $bancoModel->obtenerCuentaPorId($cuentaId, $empresaId);
+        if (!$cuenta) {
+            http_response_code(404);
+            exit('Cuenta bancaria no encontrada.');
+        }
+
+        $saldoInicial     = $bancoModel->obtenerSaldoInicialAdmin($empresaId, $cuentaId, $periodo);
+        $movimientosAdmin = $bancoModel->listarMovimientosAdmin($empresaId, $cuentaId, $periodo);
+
+        $meses = [
+            '01' => 'ENERO', '02' => 'FEBRERO', '03' => 'MARZO', '04' => 'ABRIL',
+            '05' => 'MAYO', '06' => 'JUNIO', '07' => 'JULIO', '08' => 'AGOSTO',
+            '09' => 'SEPTIEMBRE', '10' => 'OCTUBRE', '11' => 'NOVIEMBRE', '12' => 'DICIEMBRE',
+        ];
+        [$anio, $mesNum] = explode('-', $periodo);
+        $mesTexto = ($meses[$mesNum] ?? $mesNum) . ' ' . $anio;
+
+        $bancoTitulo = (string)($cuenta['banco_nombre'] ?? '');
+        if ($bancoTitulo !== '' && stripos($bancoTitulo, 'banco') === false) {
+            $bancoTitulo = 'Banco ' . $bancoTitulo;
+        }
+
+        $rows = [];
+        $rows[] = [['v' => mb_strtoupper((string)($empresa['razon_social'] ?? '')), 's' => 1, 't' => 's']];
+        $rows[] = [['v' => 'RIF: ' . (string)($empresa['rif'] ?? ''), 's' => 1, 't' => 's']];
+        $rows[] = [['v' => 'Libro ' . $bancoTitulo, 's' => 1, 't' => 's']];
+        $rows[] = [['v' => $mesTexto, 's' => 1, 't' => 's']];
+        $rows[] = [
+            ['v' => 'Fecha', 's' => 3, 't' => 's'],
+            ['v' => 'Cliente', 's' => 3, 't' => 's'],
+            ['v' => 'Concepto', 's' => 3, 't' => 's'],
+            ['v' => 'Honorarios', 's' => 3, 't' => 's'],
+            ['v' => 'Pagos a Terceros', 's' => 3, 't' => 's'],
+            ['v' => 'Gasto Tercero Por Pagar', 's' => 3, 't' => 's'],
+            ['v' => 'Debe (Ingreso)', 's' => 3, 't' => 's'],
+            ['v' => 'Haber (Egreso)', 's' => 3, 't' => 's'],
+            ['v' => 'Saldo (Empresa)', 's' => 3, 't' => 's'],
+        ];
+
+        $saldoCorrido = (float)$saldoInicial;
+        $rows[] = [
+            ['v' => '01/' . $mesNum . '/' . $anio, 's' => 5, 't' => 's'],
+            ['v' => 'Saldo INICIAL', 's' => 4, 't' => 's'],
+            ['v' => '', 's' => 4, 't' => 's'],
+            ['v' => 'Tranf', 's' => 5, 't' => 's'],
+            ['v' => '', 's' => 4, 't' => 's'],
+            ['v' => '', 's' => 4, 't' => 's'],
+            ['v' => '', 's' => 6, 't' => 's'],
+            ['v' => '', 's' => 6, 't' => 's'],
+            ['v' => round($saldoCorrido, 2), 's' => 7, 't' => 'n'],
+        ];
+
+        $totHon = 0.0;
+        $totPagTerc = 0.0;
+        $totPorPag = 0.0;
+        $totDebe = 0.0;
+        $totHaber = 0.0;
+
+        foreach ($movimientosAdmin as $m) {
+            $hon   = (float)$m['honorarios'];
+            $pTerc = (float)$m['pagos_tercero'];
+            $pPag  = (float)$m['gasto_tercero_por_pagar'];
+            $debe  = (float)$m['debe'];
+            $haber = (float)$m['haber'];
+
+            $totHon     = round($totHon + $hon, 2);
+            $totPagTerc = round($totPagTerc + $pTerc, 2);
+            $totPorPag  = round($totPorPag + $pPag, 2);
+            $totDebe    = round($totDebe + $debe, 2);
+            $totHaber   = round($totHaber + $haber, 2);
+            $saldoCorrido = round($saldoCorrido + $debe - $haber, 2);
+
+            $rows[] = [
+                ['v' => !empty($m['fecha']) ? date('d/m/Y', strtotime((string)$m['fecha'])) : '', 's' => 5, 't' => 's'],
+                ['v' => (string)($m['cliente'] ?? ''), 's' => 4, 't' => 's'],
+                ['v' => (string)($m['concepto'] ?? ''), 's' => 4, 't' => 's'],
+                ['v' => $hon != 0.0 ? round($hon, 2) : '', 's' => 6, 't' => $hon != 0.0 ? 'n' : 's'],
+                ['v' => $pTerc != 0.0 ? round($pTerc, 2) : '', 's' => 6, 't' => $pTerc != 0.0 ? 'n' : 's'],
+                ['v' => $pPag != 0.0 ? round($pPag, 2) : '', 's' => 6, 't' => $pPag != 0.0 ? 'n' : 's'],
+                ['v' => $debe != 0.0 ? round($debe, 2) : '', 's' => 6, 't' => $debe != 0.0 ? 'n' : 's'],
+                ['v' => $haber != 0.0 ? round($haber, 2) : '', 's' => 6, 't' => $haber != 0.0 ? 'n' : 's'],
+                ['v' => round($saldoCorrido, 2), 's' => 7, 't' => 'n'],
+            ];
+        }
+
+        $rows[] = [
+            ['v' => 'TOTAL CONCILIADOS', 's' => 9, 't' => 's'],
+            ['v' => '', 's' => 4, 't' => 's'],
+            ['v' => '', 's' => 4, 't' => 's'],
+            ['v' => round($totHon, 2), 's' => 8, 't' => 'n'],
+            ['v' => round($totPagTerc, 2), 's' => 8, 't' => 'n'],
+            ['v' => round($totPorPag, 2), 's' => 8, 't' => 'n'],
+            ['v' => round($totDebe, 2), 's' => 8, 't' => 'n'],
+            ['v' => round($totHaber, 2), 's' => 8, 't' => 'n'],
+            ['v' => round($saldoCorrido, 2), 's' => 8, 't' => 'n'],
+        ];
+
+        $saldoDisponible = round($saldoInicial + $totDebe - $totHaber, 2);
+        $diferenciaFavor = round($saldoDisponible - $totPorPag, 2);
+
+        $rows[] = [];
+        $rows[] = [null, ['v' => 'Observacion', 's' => 1, 't' => 's']];
+        $rows[] = [null, null, ['v' => 'Saldo Inicial', 's' => 1, 't' => 's'], null, ['v' => round($saldoInicial, 2), 's' => 16, 't' => 'n']];
+        $rows[] = [null, null, ['v' => 'Deposito Recibidos', 's' => 1, 't' => 's'], null, ['v' => round($totDebe, 2), 's' => 16, 't' => 'n']];
+        $rows[] = [null, null, ['v' => 'Gastos a tercero realizado', 's' => 1, 't' => 's'], null, ['v' => round($totHaber, 2), 's' => 16, 't' => 'n']];
+        $rows[] = [null, null, ['v' => 'Saldo Disponible', 's' => 1, 't' => 's'], null, ['v' => $saldoDisponible, 's' => 13, 't' => 'n']];
+        $rows[] = [null, null, ['v' => 'GASTO TERCERO POR PAGAR', 's' => 1, 't' => 's'], null, ['v' => round($totPorPag, 2), 's' => 16, 't' => 'n']];
+        $rows[] = [null, null, ['v' => 'Diferencia a Favor de ' . (string)($empresa['razon_social'] ?? 'Empresa'), 's' => 1, 't' => 's'], null, ['v' => $diferenciaFavor, 's' => 14, 't' => 'n']];
+
+        $merges = ['A1:I1', 'A2:I2', 'A3:I3', 'A4:I4'];
+        $xlsx   = \Core\SimpleXlsx::build('Libro Banco Admin', [12, 22, 38, 15, 16, 20, 15, 15, 16], $rows, $merges);
+
+        $nombreArchivo = 'conciliacion_admin_' . preg_replace('/[^A-Za-z0-9_-]/', '', (string)$cuenta['banco_nombre']) . "_{$periodo}.xlsx";
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment; filename="' . $nombreArchivo . '"');
+        header('Content-Length: ' . strlen($xlsx));
+        header('Pragma: no-cache');
+        header('Expires: 0');
+        echo $xlsx;
+        exit;
+    }
 }

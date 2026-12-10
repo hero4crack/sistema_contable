@@ -176,6 +176,17 @@ if ($inicialesEmpresa === '') {
                             </a>
                         </li>
                         <li>
+                            <a href="<?= e(route_url('bancos', 'conciliarAdmin')) ?>"
+                               class="sidebar-item flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-all <?= $moduloActual === 'bancos_conciliar_admin' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-700 hover:bg-emerald-50 hover:text-emerald-800' ?>">
+                                <div class="flex items-center gap-3">
+                                    <svg class="w-5 h-5 shrink-0 <?= $moduloActual === 'bancos_conciliar_admin' ? 'text-white' : 'text-slate-400' ?>" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                                    </svg>
+                                    <span class="sidebar-text">Conciliación Administrativa</span>
+                                </div>
+                            </a>
+                        </li>
+                        <li>
                             <a href="<?= e(route_url('divisas', 'index')) ?>"
                                class="sidebar-item flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-all <?= $moduloActual === 'divisas' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-700 hover:bg-emerald-50 hover:text-emerald-800' ?>">
                                 <div class="flex items-center gap-3">

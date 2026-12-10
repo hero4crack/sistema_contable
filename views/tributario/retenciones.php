@@ -311,15 +311,21 @@ $puedeEditar = in_array($usuarioRol, ['admin', 'contador'], true);
                     <?= Csrf::field() ?>
 
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-4">
-                        <div class="sm:col-span-3">
-                            <label class="block text-xs font-medium text-slate-700 mb-1">Fecha de Retención <span class="text-rose-400">*</span></label>
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-medium text-slate-700 mb-1">Fecha de Emisión <span class="text-rose-400">*</span></label>
                             <input type="date" name="fecha_emision" required value="<?= e($periodo . '-' . date('d')) ?>"
                                    class="w-full rounded-xl bg-slate-50 border border-slate-300 px-3 py-2 text-xs font-mono text-slate-900">
                         </div>
 
-                        <div class="sm:col-span-3">
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-medium text-slate-700 mb-1">Fecha de Entrega</label>
+                            <input type="date" name="fecha_entrega" value="<?= e($periodo . '-' . date('d')) ?>"
+                                   class="w-full rounded-xl bg-slate-50 border border-slate-300 px-3 py-2 text-xs font-mono text-slate-900">
+                        </div>
+
+                        <div class="sm:col-span-2">
                             <label class="block text-xs font-medium text-slate-700 mb-1">RIF Sujeto Pasivo <span class="text-rose-400">*</span></label>
-                            <input type="text" name="rif_beneficiario" required maxlength="15" placeholder="J-40206401-2 / V-12345678-9"
+                            <input type="text" name="rif_beneficiario" required maxlength="15" placeholder="J-40206401-2"
                                    class="input-rif-format w-full rounded-xl bg-slate-50 border border-slate-300 px-3 py-2 text-xs font-mono uppercase text-slate-900">
                         </div>
 
@@ -336,8 +342,8 @@ $puedeEditar = in_array($usuarioRol, ['admin', 'contador'], true);
                         </div>
 
                         <div class="sm:col-span-4">
-                            <label class="block text-xs font-medium text-slate-700 mb-1">Correo Electrónico (SNAT/2026/00093) <span class="text-rose-400">*</span></label>
-                            <input type="email" name="email_beneficiario" required maxlength="150" placeholder="proveedor@correo.com"
+                            <label class="block text-xs font-medium text-slate-700 mb-1">Correo Electrónico (SNAT/2026/00093)</label>
+                            <input type="email" name="email_beneficiario" maxlength="150" placeholder="proveedor@correo.com (opcional)"
                                    class="w-full rounded-xl bg-slate-50 border border-slate-300 px-3.5 py-2 text-xs text-slate-900">
                         </div>
 
@@ -349,38 +355,47 @@ $puedeEditar = in_array($usuarioRol, ['admin', 'contador'], true);
                         </div>
 
                         <div class="sm:col-span-2">
-                            <label class="block text-xs font-medium text-slate-700 mb-1">N° Factura</label>
-                            <input type="text" name="numero_factura" placeholder="005548"
+                            <label class="block text-xs font-medium text-slate-700 mb-1">Fecha Doc. (Factura)</label>
+                            <input type="date" name="fecha_documento" value="<?= e($periodo . '-' . date('d')) ?>"
+                                   class="w-full rounded-xl bg-slate-50 border border-slate-300 px-3 py-2 text-xs font-mono text-slate-900">
+                        </div>
+
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-medium text-slate-700 mb-1">N° Factura / N.D.</label>
+                            <input type="text" name="numero_factura" placeholder="005581"
                                    class="w-full rounded-xl bg-slate-50 border border-slate-300 px-3 py-2 text-xs font-mono text-slate-900">
                         </div>
 
                         <div class="sm:col-span-2">
                             <label class="block text-xs font-medium text-slate-700 mb-1">N° Control</label>
-                            <input type="text" name="numero_control" placeholder="00-005548"
+                            <input type="text" name="numero_control" placeholder="00-00005581"
                                    class="w-full rounded-xl bg-slate-50 border border-slate-300 px-3 py-2 text-xs font-mono text-slate-900">
                         </div>
 
                         <!-- Selector de Concepto Decreto 1.808 -->
-                        <div class="sm:col-span-8">
+                        <div class="sm:col-span-6">
                             <label class="block text-xs font-medium text-slate-700 mb-1">Concepto de Retención ISLR (Catálogo Decreto 1.808) <span class="text-rose-400">*</span></label>
                             <select id="islr_select_concepto"
                                     onchange="window.JurisTributario.seleccionarConceptoIslr()"
                                     class="w-full rounded-xl bg-slate-50 border border-slate-300 px-3.5 py-2 text-xs text-slate-900">
                                 <?php foreach ($conceptos as $con): ?>
                                     <option value="<?= e($con['codigo']) ?>"
+                                            <?= $con['codigo'] === '004' ? 'selected' : '' ?>
                                             data-nombre="<?= e($con['nombre']) ?>"
                                             data-persona="<?= e($con['tipo_persona']) ?>"
+                                            data-base="<?= (float)$con['porcentaje_base'] ?>"
                                             data-tarifa="<?= (float)$con['tarifa_porcentaje'] ?>"
                                             data-sustraendo="<?= (int)$con['aplica_sustraendo'] ?>">
-                                        [<?= e($con['codigo']) ?>] <?= e($con['nombre']) ?> — <?= number_format((float)$con['tarifa_porcentaje'], 0) ?>% <?= (int)$con['aplica_sustraendo'] === 1 ? '(Con Sustraendo PNR)' : '(Sin Sustraendo)' ?>
+                                        [<?= e($con['codigo'] !== '' ? $con['codigo'] : 'S/C') ?>] <?= e($con['nombre']) ?> — <?= number_format((float)$con['tarifa_porcentaje'], 2, ',', '.') ?>% (Base <?= number_format((float)$con['porcentaje_base'], 0) ?>%) <?= (int)$con['aplica_sustraendo'] === 1 ? '• Sustraendo PNR' : '' ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
-                            <input type="hidden" id="islr_codigo_concepto" name="codigo_concepto" value="004-PJ">
-                            <input type="hidden" id="islr_descripcion_concepto" name="descripcion_concepto" value="Honorarios Profesionales No Mercantiles (Persona Jurídica Domiciliada)">
+                            <input type="hidden" id="islr_codigo_concepto" name="codigo_concepto" value="004">
+                            <input type="hidden" id="islr_descripcion_concepto" name="descripcion_concepto" value="Honorarios Profesionales No Mercantiles (PJD)">
+                            <input type="hidden" id="islr_porcentaje_base" name="porcentaje_base" value="100.00">
                         </div>
 
-                        <div class="sm:col-span-4">
+                        <div class="sm:col-span-6">
                             <label class="block text-xs font-medium text-slate-700 mb-1">Tipo de Persona</label>
                             <select id="islr_tipo_persona" name="tipo_persona"
                                     onchange="window.JurisTributario.recalcularIslr()"
@@ -393,14 +408,15 @@ $puedeEditar = in_array($usuarioRol, ['admin', 'contador'], true);
                         </div>
 
                         <!-- Cifras del Cálculo ISLR -->
-                        <div class="sm:col-span-3">
-                            <label class="block text-xs font-medium text-slate-700 mb-1">Monto Total Factura (Bs.)</label>
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-medium text-slate-700 mb-1">Monto Total Doc. (Bs.)</label>
                             <input type="number" step="0.01" min="0" id="islr_monto_total" name="monto_total_factura" value="0.00"
+                                   oninput="window.JurisTributario.recalcularIslr()"
                                    class="w-full rounded-xl bg-slate-50 border border-slate-300 px-3 py-2 text-xs font-mono text-right text-slate-900">
                         </div>
 
-                        <div class="sm:col-span-3">
-                            <label class="block text-xs font-medium text-slate-700 mb-1">Base Imponible Sujeta a Ret. <span class="text-rose-400">*</span></label>
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-medium text-slate-700 mb-1">Base Imponible <span class="text-rose-400">*</span></label>
                             <input type="number" step="0.01" min="0" id="islr_base_imponible" name="base_imponible" required value="0.00"
                                    oninput="window.JurisTributario.recalcularIslr()"
                                    class="w-full rounded-xl bg-slate-50 border border-slate-300 px-3 py-2 text-xs font-mono text-right text-slate-900">
@@ -423,6 +439,12 @@ $puedeEditar = in_array($usuarioRol, ['admin', 'contador'], true);
                             <label class="block text-xs font-medium text-slate-700 mb-1">ISLR Retenido</label>
                             <input type="text" id="islr_retenido_vista" readonly value="Bs. 0,00"
                                    class="w-full rounded-xl bg-slate-50 border border-emerald-500/40 px-3 py-2 text-xs font-mono font-bold text-right text-emerald-700">
+                        </div>
+
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-medium text-slate-700 mb-1">Neto a Pagar</label>
+                            <input type="text" id="islr_neto_vista" readonly value="Bs. 0,00"
+                                   class="w-full rounded-xl bg-slate-50 border border-sky-500/40 px-3 py-2 text-xs font-mono font-bold text-right text-sky-800">
                         </div>
                     </div>
 
@@ -496,6 +518,10 @@ $puedeEditar = in_array($usuarioRol, ['admin', 'contador'], true);
                                                     Eliminar
                                                 </button>
                                             <?php endif; ?>
+                                            <a href="<?= e(route_url('tributario', 'comprobanteIslrExcel', ['id' => (int)$r['id']])) ?>"
+                                               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-sans font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-800 border border-emerald-500/30 transition-colors">
+                                                Excel (.xlsx)
+                                            </a>
                                             <a href="<?= e(route_url('tributario', 'comprobanteIslr', ['id' => (int)$r['id']])) ?>"
                                                target="_blank"
                                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-sans font-semibold bg-sky-500/15 hover:bg-sky-500/25 text-sky-800 border border-sky-500/30 transition-colors">
@@ -584,6 +610,14 @@ $puedeEditar = in_array($usuarioRol, ['admin', 'contador'], true);
                     <input type="date" id="edit_islr_fecha" name="fecha_emision" required class="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-mono">
                 </div>
                 <div>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">Fecha de Entrega</label>
+                    <input type="date" id="edit_islr_fecha_entrega" name="fecha_entrega" class="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-mono">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">Fecha Documento</label>
+                    <input type="date" id="edit_islr_fecha_doc" name="fecha_documento" class="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-mono">
+                </div>
+                <div>
                     <label class="block text-xs font-medium text-slate-700 mb-1">RIF Beneficiario</label>
                     <input type="text" id="edit_islr_rif" name="rif_beneficiario" required class="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-mono uppercase">
                 </div>
@@ -593,7 +627,7 @@ $puedeEditar = in_array($usuarioRol, ['admin', 'contador'], true);
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-slate-700 mb-1">Correo Electrónico (SNAT/2026/00093)</label>
-                    <input type="email" id="edit_islr_email" name="email_beneficiario" required class="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs">
+                    <input type="email" id="edit_islr_email" name="email_beneficiario" class="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs">
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-slate-700 mb-1">Tasa BCV (Bs./USD)</label>
@@ -664,6 +698,8 @@ $puedeEditar = in_array($usuarioRol, ['admin', 'contador'], true);
     window.abrirEditarRetIslr = (r) => {
         document.getElementById('edit_islr_id').value = r.id;
         document.getElementById('edit_islr_fecha').value = r.fecha_emision || '';
+        document.getElementById('edit_islr_fecha_entrega').value = r.fecha_entrega || r.fecha_emision || '';
+        document.getElementById('edit_islr_fecha_doc').value = r.fecha_documento || r.fecha_emision || '';
         document.getElementById('edit_islr_rif').value = r.rif_beneficiario || '';
         document.getElementById('edit_islr_nombre').value = r.nombre_beneficiario || '';
         document.getElementById('edit_islr_email').value = r.email_beneficiario || '';

@@ -1036,6 +1036,8 @@
         document.getElementById('islr_codigo_concepto').value = opt.value;
         document.getElementById('islr_descripcion_concepto').value = opt.getAttribute('data-nombre') || '';
         document.getElementById('islr_tipo_persona').value = opt.getAttribute('data-persona') || 'PJD';
+        const elBasePct = document.getElementById('islr_porcentaje_base');
+        if (elBasePct) elBasePct.value = parseFloat(opt.getAttribute('data-base') || '100').toFixed(2);
         document.getElementById('islr_porcentaje').value = parseFloat(opt.getAttribute('data-tarifa') || '5').toFixed(2);
 
         recalcularIslr();
@@ -1060,6 +1062,7 @@
 
         const elSust = document.getElementById('islr_sustraendo_vista');
         const elRet = document.getElementById('islr_retenido_vista');
+        const elNeto = document.getElementById('islr_neto_vista');
         const elMontoTot = document.getElementById('islr_monto_total');
 
         if (elSust) elSust.value = formatVes(sustraendo, false);
@@ -1067,6 +1070,9 @@
         if (elMontoTot && (parseFloat(elMontoTot.value) || 0) === 0 && base > 0) {
             elMontoTot.value = (Math.round(base * 1.16 * 100) / 100).toFixed(2);
         }
+        const montoTot = parseFloat(elMontoTot?.value || '0') || base;
+        const netoPagar = Math.max(0, Math.round((montoTot - retenido) * 100) / 100);
+        if (elNeto) elNeto.value = formatVes(netoPagar);
     }
 
     // =========================================================================
