@@ -81,6 +81,7 @@ final class UsuarioController extends Controller
                     Session::set('usuario_nombre', (string)$actualizado['nombre']);
                     Session::set('usuario_email', (string)$actualizado['email']);
                     Session::set('usuario_rol', (string)$actualizado['rol']);
+                    Session::set('usuario_permisos', $actualizado['permisos'] ?? UsuarioModel::permisosPorDefecto((string)$actualizado['rol']));
                 }
             }
 

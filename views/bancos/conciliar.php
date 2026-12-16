@@ -30,7 +30,7 @@ $estatusConc    = (string)($conciliacionActual['estatus'] ?? 'Borrador');
                 <span><?= e($emp['rif'] ?? '') ?></span>
             </div>
             <h1 class="text-2xl font-bold text-slate-900 tracking-tight mt-0.5">
-                Conciliación Bancaria Mensual
+                Conciliación Bancaria (Del <?= e(date('d/m/Y', strtotime((string)($fechaDesde ?? ($periodo . '-01'))))) ?> al <?= e(date('d/m/Y', strtotime((string)($fechaHasta ?? date('Y-m-t', strtotime($periodo . '-01')))))) ?>)
             </h1>
             <p class="text-xs text-slate-500 mt-1">
                 Cruce interactivo entre el Estado de Cuenta Bancario y el Libro Mayor de <strong class="text-slate-800"><?= e($emp['razon_social'] ?? '') ?></strong>.
@@ -43,20 +43,28 @@ $estatusConc    = (string)($conciliacionActual['estatus'] ?? 'Borrador');
                 ← Volver a Cuentas y Auxiliar
             </a>
             <?php if ($cuentaSeleccionada): ?>
-                <a href="<?= e(route_url('bancos', 'conciliarAdmin', ['cuenta_id' => $cuentaSeleccionada['id'], 'periodo' => $periodo])) ?>"
+                <?php
+                $paramsRango = [
+                    'cuenta_id'   => $cuentaSeleccionada['id'],
+                    'periodo'     => $periodo,
+                    'fecha_desde' => $fechaDesde ?? ($periodo . '-01'),
+                    'fecha_hasta' => $fechaHasta ?? date('Y-m-t', strtotime($periodo . '-01')),
+                ];
+                ?>
+                <a href="<?= e(route_url('bancos', 'conciliarAdmin', $paramsRango)) ?>"
                    class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 transition-colors">
                     Conciliación Administrativa
                 </a>
-                <a href="<?= e(route_url('bancos', 'conciliacionExcel', ['cuenta_id' => $cuentaSeleccionada['id'], 'periodo' => $periodo])) ?>"
+                <a href="<?= e(route_url('bancos', 'conciliacionExcel', $paramsRango)) ?>"
                    class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 transition-colors">
                     Descargar Excel (.xlsx)
                 </a>
-                <a href="<?= e(route_url('bancos', 'conciliacionPrint', ['cuenta_id' => $cuentaSeleccionada['id'], 'periodo' => $periodo, 'formato' => 'excel'])) ?>"
+                <a href="<?= e(route_url('bancos', 'conciliacionPrint', array_merge($paramsRango, ['formato' => 'excel']))) ?>"
                    target="_blank"
                    class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 transition-colors">
                     Formato Excel
                 </a>
-                <a href="<?= e(route_url('bancos', 'conciliacionPrint', ['cuenta_id' => $cuentaSeleccionada['id'], 'periodo' => $periodo, 'formato' => 'estandar'])) ?>"
+                <a href="<?= e(route_url('bancos', 'conciliacionPrint', array_merge($paramsRango, ['formato' => 'estandar']))) ?>"
                    target="_blank"
                    class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm transition-colors">
                     Imprimir Reporte Oficial
@@ -65,11 +73,11 @@ $estatusConc    = (string)($conciliacionActual['estatus'] ?? 'Borrador');
         </div>
     </div>
 
-    <!-- BARRA DE SELECCIÓN DE CUENTA Y PERÍODO -->
+    <!-- BARRA DE SELECCIÓN DE CUENTA Y RANGO DE FECHAS A CONCILIAR -->
     <form method="POST" action="<?= e(route_url('bancos', 'conciliar')) ?>" class="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 flex flex-wrap items-end justify-between gap-4">
         <?= Csrf::field() ?>
         <div class="flex flex-wrap items-end gap-3 flex-1">
-            <div class="min-w-[260px] flex-1">
+            <div class="min-w-[240px] flex-1">
                 <label class="block text-xs font-medium text-slate-700 mb-1">Cuenta Bancaria</label>
                 <select name="cuenta_id" class="w-full rounded-xl bg-white border border-slate-300 px-3.5 py-2 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none">
                     <?php foreach ($cuentas as $cta): ?>
@@ -81,9 +89,15 @@ $estatusConc    = (string)($conciliacionActual['estatus'] ?? 'Borrador');
             </div>
 
             <div>
-                <label class="block text-xs font-medium text-slate-700 mb-1">Período a Conciliar</label>
-                <input type="month" name="periodo" value="<?= e($periodo) ?>" required
-                       class="rounded-xl bg-white border border-slate-300 px-3.5 py-2 text-xs font-mono text-slate-900 focus:border-emerald-600 focus:outline-none">
+                <label class="block text-xs font-medium text-slate-700 mb-1">Período Desde</label>
+                <input type="date" name="fecha_desde" value="<?= e($fechaDesde ?? ($periodo . '-01')) ?>" required
+                       class="rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-mono text-slate-900 focus:border-emerald-600 focus:outline-none">
+            </div>
+
+            <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Período Hasta</label>
+                <input type="date" name="fecha_hasta" value="<?= e($fechaHasta ?? date('Y-m-t', strtotime($periodo . '-01'))) ?>" required
+                       class="rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-mono text-slate-900 focus:border-emerald-600 focus:outline-none">
             </div>
 
             <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 transition-colors">
@@ -563,13 +577,17 @@ $estatusConc    = (string)($conciliacionActual['estatus'] ?? 'Borrador');
     });
 
     window.ejecutarAutoConciliacion = async () => {
+        const fDesde = document.querySelector('input[name="fecha_desde"]')?.value || '';
+        const fHasta = document.querySelector('input[name="fecha_hasta"]')?.value || '';
         try {
             const res = await postJson(`${BASE_URL}/index.php?c=bancos&a=autoConciliar`, {
                 cuenta_bancaria_id: CUENTA_ID,
-                periodo: PERIODO
+                periodo: PERIODO,
+                fecha_desde: fDesde,
+                fecha_hasta: fHasta
             });
             await Swal.fire({ icon: 'success', title: 'Cruce Automático', text: res.message });
-            window.location.href = `${BASE_URL}/index.php?c=bancos&a=conciliar&cuenta_id=${CUENTA_ID}&periodo=${encodeURIComponent(PERIODO)}`;
+            window.location.href = `${BASE_URL}/index.php?c=bancos&a=conciliar&cuenta_id=${CUENTA_ID}&periodo=${encodeURIComponent(PERIODO)}&fecha_desde=${encodeURIComponent(fDesde)}&fecha_hasta=${encodeURIComponent(fHasta)}`;
         } catch (err) {
             Swal.fire({ icon: 'error', title: 'Error', text: err.message });
         }

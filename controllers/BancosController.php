@@ -368,6 +368,37 @@ final class BancosController extends Controller
     // MESA DE CONCILIACIÓN BANCARIA
     // =========================================================================
 
+    private function resolverRangoFechas(?array $empresa): array
+    {
+        $fechaDesde = trim((string)($_POST['fecha_desde'] ?? $_GET['fecha_desde'] ?? ''));
+        $fechaHasta = trim((string)($_POST['fecha_hasta'] ?? $_GET['fecha_hasta'] ?? ''));
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaDesde) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaHasta)) {
+            if ($fechaDesde > $fechaHasta) {
+                [$fechaDesde, $fechaHasta] = [$fechaHasta, $fechaDesde];
+            }
+            $periodo = substr($fechaHasta, 0, 7);
+            return [
+                'periodo'     => $periodo,
+                'fecha_desde' => $fechaDesde,
+                'fecha_hasta' => $fechaHasta,
+            ];
+        }
+
+        $periodo = trim((string)($_POST['periodo'] ?? $_GET['periodo'] ?? ($empresa['periodo_fiscal_activo'] ?? date('Y-m'))));
+        if (!preg_match('/^\d{4}-\d{2}$/', $periodo)) {
+            $periodo = date('Y-m');
+        }
+        $fechaDesde = $periodo . '-01';
+        $fechaHasta = date('Y-m-t', strtotime($fechaDesde));
+
+        return [
+            'periodo'     => $periodo,
+            'fecha_desde' => $fechaDesde,
+            'fecha_hasta' => $fechaHasta,
+        ];
+    }
+
     public function conciliar(): void
     {
         $this->requireAuth();
@@ -383,10 +414,10 @@ final class BancosController extends Controller
             $cuentaId = (int)$cuentas[0]['id'];
         }
 
-        $periodo = trim((string)($_POST['periodo'] ?? $_GET['periodo'] ?? ($empresa['periodo_fiscal_activo'] ?? date('Y-m'))));
-        if (!preg_match('/^\d{4}-\d{2}$/', $periodo)) {
-            $periodo = date('Y-m');
-        }
+        $rango      = $this->resolverRangoFechas($empresa);
+        $periodo    = $rango['periodo'];
+        $fechaDesde = $rango['fecha_desde'];
+        $fechaHasta = $rango['fecha_hasta'];
 
         $cuentaSeleccionada = $cuentaId > 0 ? $bancoModel->obtenerCuentaPorId($cuentaId, $empresaId) : null;
         $movimientosBanco     = [];
@@ -397,14 +428,16 @@ final class BancosController extends Controller
         $conciliacionActual   = null;
 
         if ($cuentaSeleccionada) {
-            $periodoAnterior      = date('Y-m', strtotime($periodo . '-01 -1 month'));
-            $saldoAnteriorPeriodo = $bancoModel->calcularSaldoBancoAlCierrePeriodo($empresaId, (int)$cuentaSeleccionada['id'], $periodoAnterior);
-            $movimientosBanco     = $bancoModel->listarMovimientos($empresaId, (int)$cuentaSeleccionada['id'], $periodo);
-            $saldoBanco           = $bancoModel->calcularSaldoBancoAlCierrePeriodo($empresaId, (int)$cuentaSeleccionada['id'], $periodo);
+            $fechaAnterior        = date('Y-m-d', strtotime($fechaDesde . ' -1 day'));
+            $saldoAnteriorPeriodo = $bancoModel->calcularSaldoBancoAlCorte($empresaId, (int)$cuentaSeleccionada['id'], $fechaAnterior);
+            $movimientosBanco     = $bancoModel->listarMovimientos($empresaId, (int)$cuentaSeleccionada['id'], $periodo, $fechaDesde, $fechaHasta);
+            $saldoBanco           = $bancoModel->calcularSaldoBancoAlCorte($empresaId, (int)$cuentaSeleccionada['id'], $fechaHasta);
             $librosData           = $bancoModel->obtenerMovimientosLibros(
                 $empresaId,
                 !empty($cuentaSeleccionada['cuenta_contable_id']) ? (int)$cuentaSeleccionada['cuenta_contable_id'] : null,
-                $periodo
+                $periodo,
+                $fechaDesde,
+                $fechaHasta
             );
             $movimientosLibro   = $librosData['movimientos'];
             $saldoLibros        = (float)$librosData['saldo_libros'];
@@ -419,6 +452,8 @@ final class BancosController extends Controller
             'cuentas'                 => $cuentas,
             'cuentaSeleccionada'      => $cuentaSeleccionada,
             'periodo'                 => $periodo,
+            'fechaDesde'              => $fechaDesde,
+            'fechaHasta'              => $fechaHasta,
             'saldoAnteriorPeriodo'    => $saldoAnteriorPeriodo,
             'movimientosBanco'        => $movimientosBanco,
             'movimientosLibro'        => $movimientosLibro,
@@ -457,12 +492,14 @@ final class BancosController extends Controller
 
         $empresaId = $this->requireEmpresaActiva();
         $payload   = $this->getJsonInput();
-        $cuentaId  = (int)($payload['cuenta_bancaria_id'] ?? 0);
-        $periodo   = trim((string)($payload['periodo'] ?? ''));
+        $cuentaId   = (int)($payload['cuenta_bancaria_id'] ?? 0);
+        $periodo    = trim((string)($payload['periodo'] ?? ''));
+        $fechaDesde = trim((string)($payload['fecha_desde'] ?? '')) ?: null;
+        $fechaHasta = trim((string)($payload['fecha_hasta'] ?? '')) ?: null;
 
         try {
             $bancoModel   = new BancoModel();
-            $conciliados  = $bancoModel->autoConciliar($empresaId, $cuentaId, $periodo);
+            $conciliados  = $bancoModel->autoConciliar($empresaId, $cuentaId, $periodo, $fechaDesde, $fechaHasta);
             $this->json([
                 'ok'          => true,
                 'conciliados' => $conciliados,
@@ -542,9 +579,12 @@ final class BancosController extends Controller
         $empresa      = $empresaModel->obtenerPorId($empresaId);
         $bancoModel   = new BancoModel();
 
-        $cuentaId = (int)($_GET['cuenta_id'] ?? $_POST['cuenta_id'] ?? 0);
-        $periodo  = trim((string)($_GET['periodo'] ?? $_POST['periodo'] ?? ($empresa['periodo_fiscal_activo'] ?? date('Y-m'))));
-        $formato  = (string)($_GET['formato'] ?? 'estandar');
+        $cuentaId   = (int)($_GET['cuenta_id'] ?? $_POST['cuenta_id'] ?? 0);
+        $rango      = $this->resolverRangoFechas($empresa);
+        $periodo    = $rango['periodo'];
+        $fechaDesde = $rango['fecha_desde'];
+        $fechaHasta = $rango['fecha_hasta'];
+        $formato    = (string)($_GET['formato'] ?? 'estandar');
         if (!in_array($formato, ['estandar', 'excel'], true)) {
             $formato = 'estandar';
         }
@@ -555,15 +595,17 @@ final class BancosController extends Controller
             exit('Cuenta bancaria no encontrada.');
         }
 
-        $periodoAnterior      = date('Y-m', strtotime($periodo . '-01 -1 month'));
-        $saldoAnteriorPeriodo = $bancoModel->calcularSaldoBancoAlCierrePeriodo($empresaId, $cuentaId, $periodoAnterior);
+        $fechaAnterior        = date('Y-m-d', strtotime($fechaDesde . ' -1 day'));
+        $saldoAnteriorPeriodo = $bancoModel->calcularSaldoBancoAlCorte($empresaId, $cuentaId, $fechaAnterior);
 
-        $movimientosBanco   = $bancoModel->listarMovimientos($empresaId, $cuentaId, $periodo);
-        $saldoBanco         = $bancoModel->calcularSaldoBancoAlCierrePeriodo($empresaId, $cuentaId, $periodo);
+        $movimientosBanco   = $bancoModel->listarMovimientos($empresaId, $cuentaId, $periodo, $fechaDesde, $fechaHasta);
+        $saldoBanco         = $bancoModel->calcularSaldoBancoAlCorte($empresaId, $cuentaId, $fechaHasta);
         $librosData         = $bancoModel->obtenerMovimientosLibros(
             $empresaId,
             !empty($cuenta['cuenta_contable_id']) ? (int)$cuenta['cuenta_contable_id'] : null,
-            $periodo
+            $periodo,
+            $fechaDesde,
+            $fechaHasta
         );
         $conciliacion = $bancoModel->obtenerConciliacion($empresaId, $cuentaId, $periodo);
 
@@ -572,6 +614,8 @@ final class BancosController extends Controller
             'empresaActiva'        => $empresa,
             'cuenta'               => $cuenta,
             'periodo'              => $periodo,
+            'fechaDesde'           => $fechaDesde,
+            'fechaHasta'           => $fechaHasta,
             'formato'              => $formato,
             'saldoAnteriorPeriodo' => $saldoAnteriorPeriodo,
             'movimientosBanco'     => $movimientosBanco,
@@ -591,11 +635,11 @@ final class BancosController extends Controller
         $empresa      = $empresaModel->obtenerPorId($empresaId);
         $bancoModel   = new BancoModel();
 
-        $cuentaId = (int)($_GET['cuenta_id'] ?? 0);
-        $periodo  = trim((string)($_GET['periodo'] ?? ($empresa['periodo_fiscal_activo'] ?? date('Y-m'))));
-        if (!preg_match('/^\d{4}-\d{2}$/', $periodo)) {
-            $periodo = date('Y-m');
-        }
+        $cuentaId   = (int)($_GET['cuenta_id'] ?? 0);
+        $rango      = $this->resolverRangoFechas($empresa);
+        $periodo    = $rango['periodo'];
+        $fechaDesde = $rango['fecha_desde'];
+        $fechaHasta = $rango['fecha_hasta'];
 
         $cuenta = $bancoModel->obtenerCuentaPorId($cuentaId, $empresaId);
         if (!$cuenta) {
@@ -603,14 +647,16 @@ final class BancosController extends Controller
             exit('Cuenta bancaria no encontrada.');
         }
 
-        $periodoAnterior      = date('Y-m', strtotime($periodo . '-01 -1 month'));
-        $saldoAnteriorPeriodo = $bancoModel->calcularSaldoBancoAlCierrePeriodo($empresaId, $cuentaId, $periodoAnterior);
-        $movimientosBanco     = array_reverse($bancoModel->listarMovimientos($empresaId, $cuentaId, $periodo));
-        $saldoBancoCalc       = $bancoModel->calcularSaldoBancoAlCierrePeriodo($empresaId, $cuentaId, $periodo);
+        $fechaAnterior        = date('Y-m-d', strtotime($fechaDesde . ' -1 day'));
+        $saldoAnteriorPeriodo = $bancoModel->calcularSaldoBancoAlCorte($empresaId, $cuentaId, $fechaAnterior);
+        $movimientosBanco     = array_reverse($bancoModel->listarMovimientos($empresaId, $cuentaId, $periodo, $fechaDesde, $fechaHasta));
+        $saldoBancoCalc       = $bancoModel->calcularSaldoBancoAlCorte($empresaId, $cuentaId, $fechaHasta);
         $librosData           = $bancoModel->obtenerMovimientosLibros(
             $empresaId,
             !empty($cuenta['cuenta_contable_id']) ? (int)$cuenta['cuenta_contable_id'] : null,
-            $periodo
+            $periodo,
+            $fechaDesde,
+            $fechaHasta
         );
         $conciliacion = $bancoModel->obtenerConciliacion($empresaId, $cuentaId, $periodo);
 
@@ -620,8 +666,8 @@ final class BancosController extends Controller
         $cheqTrans        = (float)($conciliacion['cheques_en_transito'] ?? 0);
         $transito         = round($depTrans - $cheqTrans, 2);
 
-        $fechaCierreMes = date('d/m/Y', strtotime(date('Y-m-t', strtotime($periodo . '-01'))));
-        $fechaCierreAnt = date('d/m/Y', strtotime($periodo . '-01 -1 day'));
+        $fechaCierreMes = date('d/m/Y', strtotime($fechaHasta));
+        $fechaCierreAnt = date('d/m/Y', strtotime($fechaAnterior));
 
         $bancoTitulo = mb_strtoupper(trim((string)($cuenta['banco_nombre'] ?? '')));
         if ($bancoTitulo !== '' && !str_starts_with($bancoTitulo, 'BANCO')) {
@@ -695,11 +741,11 @@ final class BancosController extends Controller
         $empresa      = $empresaModel->obtenerPorId($empresaId);
         $bancoModel   = new BancoModel();
 
-        $cuentaId = (int)($_GET['cuenta_id'] ?? 0);
-        $periodo  = trim((string)($_GET['periodo'] ?? ($empresa['periodo_fiscal_activo'] ?? date('Y-m'))));
-        if (!preg_match('/^\d{4}-\d{2}$/', $periodo)) {
-            $periodo = date('Y-m');
-        }
+        $cuentaId   = (int)($_GET['cuenta_id'] ?? 0);
+        $rango      = $this->resolverRangoFechas($empresa);
+        $periodo    = $rango['periodo'];
+        $fechaDesde = $rango['fecha_desde'];
+        $fechaHasta = $rango['fecha_hasta'];
 
         $cuenta = $bancoModel->obtenerCuentaPorId($cuentaId, $empresaId);
         if (!$cuenta) {
@@ -707,14 +753,16 @@ final class BancosController extends Controller
             exit('Cuenta bancaria no encontrada.');
         }
 
-        $periodoAnterior      = date('Y-m', strtotime($periodo . '-01 -1 month'));
-        $saldoAnteriorPeriodo = $bancoModel->calcularSaldoBancoAlCierrePeriodo($empresaId, $cuentaId, $periodoAnterior);
-        $movimientosBanco     = array_reverse($bancoModel->listarMovimientos($empresaId, $cuentaId, $periodo));
-        $saldoBancoCalc       = $bancoModel->calcularSaldoBancoAlCierrePeriodo($empresaId, $cuentaId, $periodo);
+        $fechaAnterior        = date('Y-m-d', strtotime($fechaDesde . ' -1 day'));
+        $saldoAnteriorPeriodo = $bancoModel->calcularSaldoBancoAlCorte($empresaId, $cuentaId, $fechaAnterior);
+        $movimientosBanco     = array_reverse($bancoModel->listarMovimientos($empresaId, $cuentaId, $periodo, $fechaDesde, $fechaHasta));
+        $saldoBancoCalc       = $bancoModel->calcularSaldoBancoAlCorte($empresaId, $cuentaId, $fechaHasta);
         $librosData           = $bancoModel->obtenerMovimientosLibros(
             $empresaId,
             !empty($cuenta['cuenta_contable_id']) ? (int)$cuenta['cuenta_contable_id'] : null,
-            $periodo
+            $periodo,
+            $fechaDesde,
+            $fechaHasta
         );
         $conciliacion = $bancoModel->obtenerConciliacion($empresaId, $cuentaId, $periodo);
 
@@ -724,8 +772,8 @@ final class BancosController extends Controller
         $cheqTrans        = (float)($conciliacion['cheques_en_transito'] ?? 0);
         $transito         = round($depTrans - $cheqTrans, 2);
 
-        $fechaCierreMes = date('d/m/Y', strtotime(date('Y-m-t', strtotime($periodo . '-01'))));
-        $fechaCierreAnt = date('d/m/Y', strtotime($periodo . '-01 -1 day'));
+        $fechaCierreMes = date('d/m/Y', strtotime($fechaHasta));
+        $fechaCierreAnt = date('d/m/Y', strtotime($fechaAnterior));
 
         $bancoTitulo = mb_strtoupper(trim((string)($cuenta['banco_nombre'] ?? '')));
         if ($bancoTitulo !== '' && !str_starts_with($bancoTitulo, 'BANCO')) {
@@ -885,10 +933,10 @@ final class BancosController extends Controller
             $cuentaId = (int)$cuentas[0]['id'];
         }
 
-        $periodo = trim((string)($_POST['periodo'] ?? $_GET['periodo'] ?? ($empresa['periodo_fiscal_activo'] ?? date('Y-m'))));
-        if (!preg_match('/^\d{4}-\d{2}$/', $periodo)) {
-            $periodo = date('Y-m');
-        }
+        $rango      = $this->resolverRangoFechas($empresa);
+        $periodo    = $rango['periodo'];
+        $fechaDesde = $rango['fecha_desde'];
+        $fechaHasta = $rango['fecha_hasta'];
 
         $cuentaSeleccionada = $cuentaId > 0 ? $bancoModel->obtenerCuentaPorId($cuentaId, $empresaId) : null;
         $saldoInicial       = 0.00;
@@ -896,7 +944,7 @@ final class BancosController extends Controller
 
         if ($cuentaSeleccionada) {
             $saldoInicial     = $bancoModel->obtenerSaldoInicialAdmin($empresaId, (int)$cuentaSeleccionada['id'], $periodo);
-            $movimientosAdmin = $bancoModel->listarMovimientosAdmin($empresaId, (int)$cuentaSeleccionada['id'], $periodo);
+            $movimientosAdmin = $bancoModel->listarMovimientosAdmin($empresaId, (int)$cuentaSeleccionada['id'], $periodo, $fechaDesde, $fechaHasta);
         }
 
         $this->render('bancos/conciliar_admin', [
@@ -905,6 +953,8 @@ final class BancosController extends Controller
             'cuentas'            => $cuentas,
             'cuentaSeleccionada' => $cuentaSeleccionada,
             'periodo'            => $periodo,
+            'fechaDesde'         => $fechaDesde,
+            'fechaHasta'         => $fechaHasta,
             'saldoInicial'       => $saldoInicial,
             'movimientosAdmin'   => $movimientosAdmin,
         ]);
@@ -994,11 +1044,11 @@ final class BancosController extends Controller
         $empresa      = $empresaModel->obtenerPorId($empresaId);
         $bancoModel   = new BancoModel();
 
-        $cuentaId = (int)($_GET['cuenta_id'] ?? 0);
-        $periodo  = trim((string)($_GET['periodo'] ?? ($empresa['periodo_fiscal_activo'] ?? date('Y-m'))));
-        if (!preg_match('/^\d{4}-\d{2}$/', $periodo)) {
-            $periodo = date('Y-m');
-        }
+        $cuentaId   = (int)($_GET['cuenta_id'] ?? 0);
+        $rango      = $this->resolverRangoFechas($empresa);
+        $periodo    = $rango['periodo'];
+        $fechaDesde = $rango['fecha_desde'];
+        $fechaHasta = $rango['fecha_hasta'];
 
         $cuenta = $bancoModel->obtenerCuentaPorId($cuentaId, $empresaId);
         if (!$cuenta) {
@@ -1007,13 +1057,15 @@ final class BancosController extends Controller
         }
 
         $saldoInicial     = $bancoModel->obtenerSaldoInicialAdmin($empresaId, $cuentaId, $periodo);
-        $movimientosAdmin = $bancoModel->listarMovimientosAdmin($empresaId, $cuentaId, $periodo);
+        $movimientosAdmin = $bancoModel->listarMovimientosAdmin($empresaId, $cuentaId, $periodo, $fechaDesde, $fechaHasta);
 
         $this->render('bancos/conciliacion_admin_print', [
             'empresa'          => $empresa,
             'empresaActiva'    => $empresa,
             'cuenta'           => $cuenta,
             'periodo'          => $periodo,
+            'fechaDesde'       => $fechaDesde,
+            'fechaHasta'       => $fechaHasta,
             'saldoInicial'     => $saldoInicial,
             'movimientosAdmin' => $movimientosAdmin,
         ], false);
@@ -1028,11 +1080,11 @@ final class BancosController extends Controller
         $empresa      = $empresaModel->obtenerPorId($empresaId);
         $bancoModel   = new BancoModel();
 
-        $cuentaId = (int)($_GET['cuenta_id'] ?? 0);
-        $periodo  = trim((string)($_GET['periodo'] ?? ($empresa['periodo_fiscal_activo'] ?? date('Y-m'))));
-        if (!preg_match('/^\d{4}-\d{2}$/', $periodo)) {
-            $periodo = date('Y-m');
-        }
+        $cuentaId   = (int)($_GET['cuenta_id'] ?? 0);
+        $rango      = $this->resolverRangoFechas($empresa);
+        $periodo    = $rango['periodo'];
+        $fechaDesde = $rango['fecha_desde'];
+        $fechaHasta = $rango['fecha_hasta'];
 
         $cuenta = $bancoModel->obtenerCuentaPorId($cuentaId, $empresaId);
         if (!$cuenta) {
@@ -1041,7 +1093,7 @@ final class BancosController extends Controller
         }
 
         $saldoInicial     = $bancoModel->obtenerSaldoInicialAdmin($empresaId, $cuentaId, $periodo);
-        $movimientosAdmin = $bancoModel->listarMovimientosAdmin($empresaId, $cuentaId, $periodo);
+        $movimientosAdmin = $bancoModel->listarMovimientosAdmin($empresaId, $cuentaId, $periodo, $fechaDesde, $fechaHasta);
 
         $meses = [
             '01' => 'ENERO', '02' => 'FEBRERO', '03' => 'MARZO', '04' => 'ABRIL',

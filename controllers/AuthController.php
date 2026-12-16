@@ -66,6 +66,8 @@ final class AuthController extends Controller
         Session::set('usuario_nombre', (string)$usuario['nombre']);
         Session::set('usuario_email', (string)$usuario['email']);
         Session::set('usuario_rol', (string)$usuario['rol']);
+        $usrDetalle = $usuarioModel->obtenerPorId((int)$usuario['id']);
+        Session::set('usuario_permisos', $usrDetalle['permisos'] ?? UsuarioModel::permisosPorDefecto((string)$usuario['rol']));
 
         // Inicializar contexto Multi-Empresa con la primera empresa cliente activa
         $empresaModel = new EmpresaModel();

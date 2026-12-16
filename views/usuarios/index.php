@@ -114,11 +114,18 @@ foreach ($usuarios as $u) {
                         default    => 'bg-amber-500/15 text-amber-700 border-amber-500/30',
                     };
                     $etiquetasPermisos = [
-                        'empresas'     => 'Empresas',
+                        'empresas'     => 'Empresas / PN',
+                        'plan_cuentas' => 'Plan Cuentas',
                         'contabilidad' => 'Contabilidad',
                         'tributario'   => 'SENIAT',
+                        'bancos'       => 'Bancos',
                         'nomina'       => 'Nómina LOTTT',
-                        'anular'       => 'Anular Docs.',
+                        'deberes'      => 'Deberes Formales',
+                        'divisas'      => 'Divisas BCV',
+                        'exportar'     => 'Exportar/PDF',
+                        'anular'       => 'Anular/Eliminar',
+                        'auditoria'    => 'Auditoría',
+                        'respaldos'    => 'Respaldos BD',
                         'usuarios'     => 'Usuarios',
                     ];
                     ?>
@@ -250,32 +257,31 @@ foreach ($usuarios as $u) {
                 </div>
             </div>
 
-            <!-- Permisos Granulares por Módulo -->
-            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
-                <p class="text-xs font-bold text-slate-800 mb-2.5">
-                    Permisos por Módulo (Personalizable para Contadores y Asistentes)
-                </p>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                    <label class="inline-flex items-center gap-2 cursor-pointer">
-                        <input type="checkbox" id="perm_empresas" checked class="rounded text-emerald-600 focus:ring-emerald-500">
-                        <span class="text-slate-700">Gestionar Empresas Clientes</span>
-                    </label>
-                    <label class="inline-flex items-center gap-2 cursor-pointer">
-                        <input type="checkbox" id="perm_contabilidad" checked class="rounded text-emerald-600 focus:ring-emerald-500">
-                        <span class="text-slate-700">Contabilidad, Asientos y Libros</span>
-                    </label>
-                    <label class="inline-flex items-center gap-2 cursor-pointer">
-                        <input type="checkbox" id="perm_tributario" checked class="rounded text-emerald-600 focus:ring-emerald-500">
-                        <span class="text-slate-700">Módulo Tributario SENIAT (IVA / ISLR)</span>
-                    </label>
-                    <label class="inline-flex items-center gap-2 cursor-pointer">
-                        <input type="checkbox" id="perm_nomina" checked class="rounded text-emerald-600 focus:ring-emerald-500">
-                        <span class="text-slate-700">Nómina LOTTT, Cestaticket y Recibos</span>
-                    </label>
-                    <label class="inline-flex items-center gap-2 cursor-pointer">
-                        <input type="checkbox" id="perm_anular" checked class="rounded text-emerald-600 focus:ring-emerald-500">
-                        <span class="text-slate-700">Anular Asientos, Retenciones o Nóminas</span>
-                    </label>
+            <!-- Permisos Granulares por Módulo y Acción -->
+            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <p class="text-xs font-bold text-slate-800">
+                        Permisos Granulares por Módulo y Acción
+                    </p>
+                    <div class="flex items-center gap-2 text-[11px]">
+                        <button type="button" onclick="window.JurisUsuarios?.marcarTodosPermisos(true)"
+                                class="text-emerald-700 hover:underline font-semibold">Marcar todos</button>
+                        <span class="text-slate-300">|</span>
+                        <button type="button" onclick="window.JurisUsuarios?.marcarTodosPermisos(false)"
+                                class="text-slate-500 hover:underline font-semibold">Desmarcar</button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <?php foreach (\Models\UsuarioModel::CATALOGO_PERMISOS as $clavePerm => $descPerm): ?>
+                        <?php if ($clavePerm === 'usuarios') continue; ?>
+                        <label class="inline-flex items-center gap-2 cursor-pointer p-1.5 rounded-lg hover:bg-white transition">
+                            <input type="checkbox"
+                                   id="perm_<?= e($clavePerm) ?>"
+                                   data-permiso="<?= e($clavePerm) ?>"
+                                   class="chk-permiso-usuario rounded text-emerald-600 focus:ring-emerald-500">
+                            <span class="text-slate-700"><?= e($descPerm) ?></span>
+                        </label>
+                    <?php endforeach; ?>
                 </div>
             </div>
 

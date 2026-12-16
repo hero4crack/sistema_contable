@@ -462,8 +462,13 @@ final class BancoModel
     // 2. MOVIMIENTOS BANCARIOS, IMPORTACIÓN CSV Y CONTABILIZACIÓN
     // =========================================================================
 
-    public function listarMovimientos(int $empresaId, int $cuentaBancariaId, ?string $periodo = null): array
-    {
+    public function listarMovimientos(
+        int $empresaId,
+        int $cuentaBancariaId,
+        ?string $periodo = null,
+        ?string $fechaDesde = null,
+        ?string $fechaHasta = null
+    ): array {
         $sql = 'SELECT mb.*,
                        a.numero_asiento
                 FROM movimientos_bancarios mb
@@ -478,7 +483,14 @@ final class BancoModel
             ':cuenta_id'  => $cuentaBancariaId,
         ];
 
-        if ($periodo !== null && preg_match('/^\d{4}-\d{2}$/', $periodo)) {
+        if (
+            $fechaDesde !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaDesde) &&
+            $fechaHasta !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaHasta)
+        ) {
+            $sql .= ' AND mb.fecha_operacion BETWEEN :fecha_desde AND :fecha_hasta';
+            $params[':fecha_desde'] = $fechaDesde;
+            $params[':fecha_hasta'] = $fechaHasta;
+        } elseif ($periodo !== null && preg_match('/^\d{4}-\d{2}$/', $periodo)) {
             $sql .= ' AND mb.periodo_conciliacion = :periodo';
             $params[':periodo'] = $periodo;
         }
@@ -829,17 +841,35 @@ final class BancoModel
     // 3. MESA DE CONCILIACIÓN BANCARIA
     // =========================================================================
 
-    public function obtenerMovimientosLibros(int $empresaId, ?int $cuentaContableId, string $periodo): array
-    {
-        if (!$cuentaContableId || $cuentaContableId <= 0 || !preg_match('/^\d{4}-\d{2}$/', $periodo)) {
+    public function obtenerMovimientosLibros(
+        int $empresaId,
+        ?int $cuentaContableId,
+        string $periodo,
+        ?string $fechaDesde = null,
+        ?string $fechaHasta = null
+    ): array {
+        if (!$cuentaContableId || $cuentaContableId <= 0) {
             return [
                 'movimientos'  => [],
                 'saldo_libros' => 0.00,
             ];
         }
 
-        $fechaInicio = $periodo . '-01';
-        $fechaFin    = date('Y-m-t', strtotime($fechaInicio));
+        if (
+            $fechaDesde !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaDesde) &&
+            $fechaHasta !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaHasta)
+        ) {
+            $fechaInicio = $fechaDesde;
+            $fechaFin    = $fechaHasta;
+        } elseif (preg_match('/^\d{4}-\d{2}$/', $periodo)) {
+            $fechaInicio = $periodo . '-01';
+            $fechaFin    = date('Y-m-t', strtotime($fechaInicio));
+        } else {
+            return [
+                'movimientos'  => [],
+                'saldo_libros' => 0.00,
+            ];
+        }
 
         $stmtMovs = $this->db->prepare(
             "SELECT a.id AS asiento_id,
@@ -892,14 +922,13 @@ final class BancoModel
         ];
     }
 
-    public function calcularSaldoBancoAlCierrePeriodo(int $empresaId, int $cuentaBancariaId, string $periodo): float
+    public function calcularSaldoBancoAlCorte(int $empresaId, int $cuentaBancariaId, string $fechaFin): float
     {
         $cuenta = $this->obtenerCuentaPorId($cuentaBancariaId, $empresaId);
         if (!$cuenta) {
             return 0.0;
         }
 
-        $fechaFin = date('Y-m-t', strtotime($periodo . '-01'));
         $stmt = $this->db->prepare(
             'SELECT COALESCE(SUM(monto_debe - monto_haber), 0) AS neto
              FROM movimientos_bancarios
@@ -915,6 +944,12 @@ final class BancoModel
         $neto = (float)$stmt->fetchColumn();
 
         return round((float)$cuenta['saldo_inicial'] + $neto, 2);
+    }
+
+    public function calcularSaldoBancoAlCierrePeriodo(int $empresaId, int $cuentaBancariaId, string $periodo): float
+    {
+        $fechaFin = date('Y-m-t', strtotime($periodo . '-01'));
+        return $this->calcularSaldoBancoAlCorte($empresaId, $cuentaBancariaId, $fechaFin);
     }
 
     public function toggleConciliadoMovimiento(int $empresaId, int $movimientoId, int $conciliado): void
@@ -935,18 +970,25 @@ final class BancoModel
     /**
      * Cruce automático por coincidencia de monto exacto + referencia o fecha cercana (±3 días)
      */
-    public function autoConciliar(int $empresaId, int $cuentaBancariaId, string $periodo): int
-    {
+    public function autoConciliar(
+        int $empresaId,
+        int $cuentaBancariaId,
+        string $periodo,
+        ?string $fechaDesde = null,
+        ?string $fechaHasta = null
+    ): int {
         $cuenta = $this->obtenerCuentaPorId($cuentaBancariaId, $empresaId);
         if (!$cuenta) {
             throw new RuntimeException('Cuenta bancaria no encontrada.');
         }
 
-        $movsBanco = $this->listarMovimientos($empresaId, $cuentaBancariaId, $periodo);
+        $movsBanco = $this->listarMovimientos($empresaId, $cuentaBancariaId, $periodo, $fechaDesde, $fechaHasta);
         $librosData = $this->obtenerMovimientosLibros(
             $empresaId,
             !empty($cuenta['cuenta_contable_id']) ? (int)$cuenta['cuenta_contable_id'] : null,
-            $periodo
+            $periodo,
+            $fechaDesde,
+            $fechaHasta
         );
         $movsLibro = $librosData['movimientos'];
 
@@ -1231,8 +1273,38 @@ final class BancoModel
         ]);
     }
 
-    public function listarMovimientosAdmin(int $empresaId, int $cuentaId, string $periodo): array
-    {
+    public function listarMovimientosAdmin(
+        int $empresaId,
+        int $cuentaId,
+        string $periodo,
+        ?string $fechaDesde = null,
+        ?string $fechaHasta = null
+    ): array {
+        if (
+            $fechaDesde !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaDesde) &&
+            $fechaHasta !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaHasta)
+        ) {
+            $stmt = $this->db->prepare(
+                'SELECT *
+                 FROM conciliacion_admin_movimientos
+                 WHERE empresa_id = :empresa_id
+                   AND cuenta_bancaria_id = :cuenta_id
+                   AND (
+                       (fecha IS NOT NULL AND fecha BETWEEN :fecha_desde AND :fecha_hasta)
+                       OR (fecha IS NULL AND periodo = :periodo)
+                   )
+                 ORDER BY COALESCE(fecha, "9999-12-31") ASC, id ASC'
+            );
+            $stmt->execute([
+                ':empresa_id'  => $empresaId,
+                ':cuenta_id'   => $cuentaId,
+                ':fecha_desde' => $fechaDesde,
+                ':fecha_hasta' => $fechaHasta,
+                ':periodo'     => $periodo,
+            ]);
+            return $stmt->fetchAll();
+        }
+
         $stmt = $this->db->prepare(
             'SELECT *
              FROM conciliacion_admin_movimientos

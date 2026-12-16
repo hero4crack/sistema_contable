@@ -59,6 +59,21 @@ final class EmpresaModel
             if ((int)$stmtLogo->fetchColumn() === 0) {
                 $this->db->exec('ALTER TABLE `empresas` ADD COLUMN `logo_path` VARCHAR(255) NULL DEFAULT NULL AFTER `moneda_principal`');
             }
+
+            $stmtTipo = $this->db->prepare(
+                'SELECT COUNT(*)
+                 FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE()
+                   AND TABLE_NAME = :tabla
+                   AND COLUMN_NAME = :columna'
+            );
+            $stmtTipo->execute([
+                ':tabla'   => 'empresas',
+                ':columna' => 'tipo_entidad',
+            ]);
+            if ((int)$stmtTipo->fetchColumn() === 0) {
+                $this->db->exec("ALTER TABLE `empresas` ADD COLUMN `tipo_entidad` ENUM('EMPRESA','PERSONA_NATURAL') NOT NULL DEFAULT 'EMPRESA' AFTER `id`");
+            }
             self::$columnaBcvVerificada = true;
         } catch (Throwable) {
             self::$columnaBcvVerificada = true;
@@ -68,7 +83,7 @@ final class EmpresaModel
     /**
      * Lista todas las empresas registradas con estadísticas de cuentas, asientos y nómina
      */
-    public function listarTodas(?string $busqueda = null, ?string $estado = null): array
+    public function listarTodas(?string $busqueda = null, ?string $estado = null, ?string $tipoEntidad = null): array
     {
         $sql = 'SELECT
                     e.*,
@@ -96,6 +111,11 @@ final class EmpresaModel
             $params[':activo'] = (int)$estado;
         }
 
+        if ($tipoEntidad !== null && in_array($tipoEntidad, ['EMPRESA', 'PERSONA_NATURAL'], true)) {
+            $sql .= ' AND e.tipo_entidad = :tipo_entidad';
+            $params[':tipo_entidad'] = $tipoEntidad;
+        }
+
         $sql .= ' ORDER BY e.activo DESC, e.razon_social ASC';
 
         $stmt = $this->db->prepare($sql);
@@ -105,11 +125,11 @@ final class EmpresaModel
     }
 
     /**
-     * Lista únicamente las empresas activas para el selector global del Header
+     * Lista únicamente las empresas y personas naturales activas para el selector global del Header
      */
     public function listarActivas(): array
     {
-        $sql = 'SELECT id, rif, razon_social, nombre_comercial, tipo_contribuyente,
+        $sql = 'SELECT id, tipo_entidad, rif, razon_social, nombre_comercial, tipo_contribuyente,
                        porcentaje_retencion_iva, periodo_fiscal_activo, moneda_principal, logo_path, activo
                 FROM empresas
                 WHERE activo = 1
@@ -174,13 +194,17 @@ final class EmpresaModel
         Database::beginTransaction();
 
         try {
+            $tipoEntidad = in_array((string)($datos['tipo_entidad'] ?? 'EMPRESA'), ['EMPRESA', 'PERSONA_NATURAL'], true)
+                ? (string)$datos['tipo_entidad']
+                : 'EMPRESA';
+
             $sqlEmpresa = 'INSERT INTO empresas (
-                                rif, razon_social, nombre_comercial, direccion_fiscal,
+                                tipo_entidad, rif, razon_social, nombre_comercial, direccion_fiscal,
                                 telefono, email_contacto, representante_legal,
                                 tipo_contribuyente, porcentaje_retencion_iva,
                                 periodo_fiscal_activo, moneda_principal, logo_path, activo
                            ) VALUES (
-                                :rif, :razon_social, :nombre_comercial, :direccion_fiscal,
+                                :tipo_entidad, :rif, :razon_social, :nombre_comercial, :direccion_fiscal,
                                 :telefono, :email_contacto, :representante_legal,
                                 :tipo_contribuyente, :porcentaje_retencion_iva,
                                 :periodo_fiscal_activo, :moneda_principal, :logo_path, 1
@@ -188,6 +212,7 @@ final class EmpresaModel
 
             $stmt = $this->db->prepare($sqlEmpresa);
             $stmt->execute([
+                ':tipo_entidad'             => $tipoEntidad,
                 ':rif'                      => strtoupper(trim($datos['rif'])),
                 ':razon_social'             => trim($datos['razon_social']),
                 ':nombre_comercial'         => trim($datos['nombre_comercial'] ?? '') ?: null,
@@ -242,8 +267,13 @@ final class EmpresaModel
         Database::beginTransaction();
 
         try {
+            $tipoEntidad = in_array((string)($datos['tipo_entidad'] ?? 'EMPRESA'), ['EMPRESA', 'PERSONA_NATURAL'], true)
+                ? (string)$datos['tipo_entidad']
+                : 'EMPRESA';
+
             $setLogo = '';
             $paramsUpd = [
+                ':tipo_entidad'             => $tipoEntidad,
                 ':rif'                      => strtoupper(trim($datos['rif'])),
                 ':razon_social'             => trim($datos['razon_social']),
                 ':nombre_comercial'         => trim($datos['nombre_comercial'] ?? '') ?: null,
@@ -265,6 +295,7 @@ final class EmpresaModel
             }
 
             $sql = 'UPDATE empresas SET
+                        tipo_entidad = :tipo_entidad,
                         rif = :rif,
                         razon_social = :razon_social,
                         nombre_comercial = :nombre_comercial,

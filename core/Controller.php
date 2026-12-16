@@ -117,6 +117,29 @@ abstract class Controller
     }
 
     /**
+     * Exige que el usuario autenticado posea un permiso granular específico
+     */
+    protected function requirePermiso(string $permiso): void
+    {
+        $this->requireAuth();
+        if (!Session::tienePermiso($permiso)) {
+            if ($this->isAjax()) {
+                $this->json([
+                    'ok'      => false,
+                    'message' => 'No posee permiso asignado (' . $permiso . ') para ejecutar esta acción.',
+                ], 403);
+            }
+
+            Session::flash('alerta', [
+                'tipo'    => 'error',
+                'titulo'  => 'Permiso Requerido',
+                'mensaje' => 'Su cuenta no tiene habilitado el permiso necesario para acceder a este módulo.',
+            ]);
+            $this->redirect('dashboard', 'index');
+        }
+    }
+
+    /**
      * Verifica la validez del token CSRF en peticiones POST
      */
     protected function requireCsrf(): void

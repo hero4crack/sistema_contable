@@ -21,19 +21,23 @@ final class EmpresaController extends Controller
     {
         $this->requireAuth();
 
-        $busqueda = isset($_REQUEST['q']) ? trim((string)$_REQUEST['q']) : null;
-        $estado   = isset($_REQUEST['estado']) && $_REQUEST['estado'] !== '' ? (string)$_REQUEST['estado'] : null;
+        $busqueda    = isset($_REQUEST['q']) ? trim((string)$_REQUEST['q']) : null;
+        $estado      = isset($_REQUEST['estado']) && $_REQUEST['estado'] !== '' ? (string)$_REQUEST['estado'] : null;
+        $tipoEntidad = isset($_REQUEST['tipo_entidad']) && in_array((string)$_REQUEST['tipo_entidad'], ['EMPRESA', 'PERSONA_NATURAL'], true)
+            ? (string)$_REQUEST['tipo_entidad']
+            : null;
 
         $empresaModel = new EmpresaModel();
-        $empresas = $empresaModel->listarTodas($busqueda, $estado);
+        $empresas = $empresaModel->listarTodas($busqueda, $estado, $tipoEntidad);
 
         $this->render('empresas/index', [
-            'tituloPagina' => 'Empresas Clientes (Multi-Tenant) | ' . APP_NAME,
-            'moduloActivo' => 'empresas',
-            'empresas'     => $empresas,
-            'filtroBuscar' => $busqueda ?? '',
-            'filtroEstado' => $estado ?? '',
-            'alertaFlash'  => Session::flash('alerta'),
+            'tituloPagina'      => 'Empresas y Personas Naturales | ' . APP_NAME,
+            'moduloActivo'      => 'empresas',
+            'empresas'          => $empresas,
+            'filtroBuscar'      => $busqueda ?? '',
+            'filtroEstado'      => $estado ?? '',
+            'filtroTipoEntidad' => $tipoEntidad ?? '',
+            'alertaFlash'       => Session::flash('alerta'),
         ]);
     }
 
@@ -81,6 +85,9 @@ final class EmpresaController extends Controller
         $input = $this->getJsonInput();
 
         $id                     = (int)($input['id'] ?? 0);
+        $tipoEntidad            = in_array((string)($input['tipo_entidad'] ?? 'EMPRESA'), ['EMPRESA', 'PERSONA_NATURAL'], true)
+            ? (string)$input['tipo_entidad']
+            : 'EMPRESA';
         $rif                    = strtoupper(trim((string)($input['rif'] ?? '')));
         $razonSocial            = trim((string)($input['razon_social'] ?? ''));
         $nombreComercial        = trim((string)($input['nombre_comercial'] ?? ''));
@@ -137,6 +144,7 @@ final class EmpresaController extends Controller
         }
 
         $datos = [
+            'tipo_entidad'              => $tipoEntidad,
             'rif'                       => $rif,
             'razon_social'              => $razonSocial,
             'nombre_comercial'          => $nombreComercial,

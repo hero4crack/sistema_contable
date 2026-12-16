@@ -38,15 +38,23 @@ $mesNombre = ($meses[$mesPer] ?? $mesPer) . ' ' . $anioPer;
 
         <div class="flex flex-wrap items-center gap-2">
             <?php if ($cuentaSeleccionada): ?>
-                <a href="<?= e(route_url('bancos', 'conciliar', ['cuenta_id' => $cuentaSeleccionada['id'], 'periodo' => $periodo])) ?>"
+                <?php
+                $paramsRangoAdmin = [
+                    'cuenta_id'   => $cuentaSeleccionada['id'],
+                    'periodo'     => $periodo,
+                    'fecha_desde' => $fechaDesde ?? ($periodo . '-01'),
+                    'fecha_hasta' => $fechaHasta ?? date('Y-m-t', strtotime($periodo . '-01')),
+                ];
+                ?>
+                <a href="<?= e(route_url('bancos', 'conciliar', $paramsRangoAdmin)) ?>"
                    class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 transition-colors">
                     ← Conciliación Contable
                 </a>
-                <a href="<?= e(route_url('bancos', 'conciliacionAdminExcel', ['cuenta_id' => $cuentaSeleccionada['id'], 'periodo' => $periodo])) ?>"
+                <a href="<?= e(route_url('bancos', 'conciliacionAdminExcel', $paramsRangoAdmin)) ?>"
                    class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 transition-colors">
                     Descargar Excel (.xlsx)
                 </a>
-                <a href="<?= e(route_url('bancos', 'conciliacionAdminPrint', ['cuenta_id' => $cuentaSeleccionada['id'], 'periodo' => $periodo])) ?>"
+                <a href="<?= e(route_url('bancos', 'conciliacionAdminPrint', $paramsRangoAdmin)) ?>"
                    target="_blank"
                    class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm transition-colors">
                     Imprimir Libro Banco
@@ -55,12 +63,12 @@ $mesNombre = ($meses[$mesPer] ?? $mesPer) . ' ' . $anioPer;
         </div>
     </div>
 
-    <!-- SELECTOR DE BANCO CLIENTE Y PERÍODO -->
+    <!-- SELECTOR DE BANCO CLIENTE Y RANGO DE FECHAS -->
     <form method="POST" action="<?= e(route_url('bancos', 'conciliarAdmin')) ?>"
           class="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 flex flex-wrap items-end justify-between gap-4">
         <?= Csrf::field() ?>
         <div class="flex flex-wrap items-end gap-3 flex-1">
-            <div class="min-w-[260px] flex-1">
+            <div class="min-w-[240px] flex-1">
                 <label class="block text-xs font-medium text-slate-700 mb-1">Banco / Cuenta</label>
                 <select name="cuenta_id" class="w-full rounded-xl bg-white border border-slate-300 px-3.5 py-2 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none">
                     <?php foreach ($cuentas as $cta): ?>
@@ -71,9 +79,14 @@ $mesNombre = ($meses[$mesPer] ?? $mesPer) . ' ' . $anioPer;
                 </select>
             </div>
             <div>
-                <label class="block text-xs font-medium text-slate-700 mb-1">Período</label>
-                <input type="month" name="periodo" value="<?= e($periodo) ?>" required
-                       class="rounded-xl bg-white border border-slate-300 px-3.5 py-2 text-xs font-mono text-slate-900 focus:border-emerald-600 focus:outline-none">
+                <label class="block text-xs font-medium text-slate-700 mb-1">Período Desde</label>
+                <input type="date" name="fecha_desde" value="<?= e($fechaDesde ?? ($periodo . '-01')) ?>" required
+                       class="rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-mono text-slate-900 focus:border-emerald-600 focus:outline-none">
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Período Hasta</label>
+                <input type="date" name="fecha_hasta" value="<?= e($fechaHasta ?? date('Y-m-t', strtotime($periodo . '-01'))) ?>" required
+                       class="rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-mono text-slate-900 focus:border-emerald-600 focus:outline-none">
             </div>
             <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 transition-colors">
                 Cargar Período

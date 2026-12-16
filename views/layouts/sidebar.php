@@ -411,7 +411,7 @@ if ($inicialesEmpresa === '') {
                                 <?php foreach ($empresasSelector as $empItem): ?>
                                     <option value="<?= (int)$empItem['id'] ?>"
                                             <?= (int)$empItem['id'] === $empresaActivaId ? 'selected' : '' ?>>
-                                        <?= e($empItem['rif']) ?> — <?= e($empItem['razon_social']) ?>
+                                        <?= ($empItem['tipo_entidad'] ?? 'EMPRESA') === 'PERSONA_NATURAL' ? '[PN] ' : '' ?><?= e($empItem['rif']) ?> — <?= e($empItem['razon_social']) ?>
                                     </option>
                                 <?php endforeach; ?>
                             <?php else: ?>

@@ -78,6 +78,23 @@ final class Session
     }
 
     /**
+     * Verifica si el usuario autenticado posee un permiso granular específico
+     */
+    public static function tienePermiso(string $permiso): bool
+    {
+        self::start();
+        $rol = (string)($_SESSION['usuario_rol'] ?? '');
+        if ($rol === 'admin') {
+            return true;
+        }
+        $permisos = $_SESSION['usuario_permisos'] ?? null;
+        if (!is_array($permisos)) {
+            $permisos = \Models\UsuarioModel::permisosPorDefecto($rol ?: 'asistente');
+        }
+        return !empty($permisos[$permiso]);
+    }
+
+    /**
      * Obtiene el ID de la empresa activa en el contexto Multi-Tenant
      */
     public static function getEmpresaActivaId(): int

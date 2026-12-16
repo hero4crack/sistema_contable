@@ -15,25 +15,35 @@ $puedeEditar     = in_array($usuarioRol, ['admin', 'contador'], true);
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
             <div class="flex items-center gap-2 text-xs font-mono text-emerald-700 uppercase tracking-wider font-semibold">
-                <span>Módulo 1 • Gestión Multi-Empresa</span>
+                <span>Módulo 1 • Gestión Multi-Cliente (Empresas y Personas Naturales)</span>
             </div>
             <h1 class="text-2xl font-bold text-slate-900 tracking-tight mt-0.5">
-                Directorio de Empresas Clientes
+                Directorio de Empresas y Personas Naturales
             </h1>
             <p class="text-xs text-slate-500 mt-1">
-                Al registrar una nueva empresa se le clona automáticamente el catálogo base de 179 cuentas contables venezolanas.
+                Registra empresas jurídicas o personas naturales; al crear cada cliente se clona automáticamente el catálogo base de cuentas contables venezolanas.
             </p>
         </div>
 
         <?php if ($puedeEditar): ?>
-            <button type="button"
-                    onclick="window.JurisApp.abrirModalNuevaEmpresa()"
-                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 shadow-sm transition-all shrink-0">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
-                </svg>
-                Nueva Empresa Cliente
-            </button>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button type="button"
+                        onclick="window.JurisApp.abrirModalNuevaEmpresa('PERSONA_NATURAL')"
+                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 shadow-sm transition-all">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+                    </svg>
+                    Nueva Persona Natural
+                </button>
+                <button type="button"
+                        onclick="window.JurisApp.abrirModalNuevaEmpresa('EMPRESA')"
+                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 shadow-sm transition-all">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                    </svg>
+                    Nueva Empresa
+                </button>
+            </div>
         <?php endif; ?>
     </div>
 
@@ -51,6 +61,13 @@ $puedeEditar     = in_array($usuarioRol, ['admin', 'contador'], true);
                 </svg>
             </div>
 
+            <select name="tipo_entidad"
+                    class="bg-white border border-slate-300 focus:border-emerald-600 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none">
+                <option value="" <?= ($filtroTipoEntidad ?? '') === '' ? 'selected' : '' ?>>Todos los Tipos</option>
+                <option value="EMPRESA" <?= ($filtroTipoEntidad ?? '') === 'EMPRESA' ? 'selected' : '' ?>>Solo Empresas (Jurídicas)</option>
+                <option value="PERSONA_NATURAL" <?= ($filtroTipoEntidad ?? '') === 'PERSONA_NATURAL' ? 'selected' : '' ?>>Solo Personas Naturales</option>
+            </select>
+
             <select name="estado"
                     class="bg-white border border-slate-300 focus:border-emerald-600 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none">
                 <option value="" <?= ($filtroEstado ?? '') === '' ? 'selected' : '' ?>>Todos los Estados</option>
@@ -63,7 +80,7 @@ $puedeEditar     = in_array($usuarioRol, ['admin', 'contador'], true);
                 Filtrar
             </button>
 
-            <?php if (!empty($filtroBuscar) || ($filtroEstado ?? '') !== ''): ?>
+            <?php if (!empty($filtroBuscar) || ($filtroEstado ?? '') !== '' || ($filtroTipoEntidad ?? '') !== ''): ?>
                 <a href="<?= e(route_url('empresa', 'index')) ?>"
                    class="text-xs text-slate-500 hover:text-slate-900 underline">
                     Limpiar filtros
@@ -72,7 +89,7 @@ $puedeEditar     = in_array($usuarioRol, ['admin', 'contador'], true);
         </div>
 
         <div class="text-xs font-mono text-slate-500">
-            Mostrando <strong class="text-slate-900"><?= count($empresas ?? []) ?></strong> empresas registradas
+            Mostrando <strong class="text-slate-900"><?= count($empresas ?? []) ?></strong> clientes registrados
         </div>
     </form>
 
@@ -133,7 +150,12 @@ $puedeEditar     = in_array($usuarioRol, ['admin', 'contador'], true);
                                             </div>
                                         <?php endif; ?>
                                         <div class="min-w-0">
-                                            <div class="flex items-center gap-2">
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                <?php if (($item['tipo_entidad'] ?? 'EMPRESA') === 'PERSONA_NATURAL'): ?>
+                                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200">Persona Natural</span>
+                                                <?php else: ?>
+                                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">Empresa</span>
+                                                <?php endif; ?>
                                                 <span class="font-mono font-bold text-emerald-700"><?= e($item['rif']) ?></span>
                                                 <?php if (!empty($item['nombre_comercial'])): ?>
                                                     <span class="text-[11px] text-slate-500">(<?= e($item['nombre_comercial']) ?>)</span>
@@ -287,6 +309,19 @@ $puedeEditar     = in_array($usuarioRol, ['admin', 'contador'], true);
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-12 gap-4">
+                <!-- Tipo de Cliente -->
+                <div class="sm:col-span-12">
+                    <label for="emp_tipo_entidad" class="block text-xs font-medium text-slate-700 mb-1">
+                        Tipo de Cliente <span class="text-rose-600">*</span>
+                    </label>
+                    <select id="emp_tipo_entidad" name="tipo_entidad"
+                            onchange="window.JurisApp.actualizarLabelsTipoEntidad && window.JurisApp.actualizarLabelsTipoEntidad()"
+                            class="w-full rounded-xl bg-white border border-slate-300 px-3.5 py-2 text-sm font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none">
+                        <option value="EMPRESA">Empresa / Persona Jurídica (C.A., S.A., S.R.L., F.P.)</option>
+                        <option value="PERSONA_NATURAL">Persona Natural (RIF V- / E- / Profesional Independiente)</option>
+                    </select>
+                </div>
+
                 <!-- RIF -->
                 <div class="sm:col-span-4">
                     <label for="emp_rif" class="block text-xs font-medium text-slate-700 mb-1">
@@ -295,12 +330,12 @@ $puedeEditar     = in_array($usuarioRol, ['admin', 'contador'], true);
                     <input type="text" id="emp_rif" name="rif" required maxlength="15"
                            placeholder="J-40123456-7"
                            class="w-full rounded-xl bg-white border border-slate-300 px-3.5 py-2 text-sm font-mono uppercase text-slate-900 placeholder-slate-400 focus:border-emerald-600 focus:outline-none">
-                    <span class="text-[10px] text-slate-500 mt-0.5 block">Ej: J-12345678-9, V-12345678-0, G-20000000-1</span>
+                    <span class="text-[10px] text-slate-500 mt-0.5 block">Ej: J-12345678-9, V-12345678-0, E-12345678-1</span>
                 </div>
 
-                <!-- Razón Social -->
+                <!-- Razón Social / Nombre Completo -->
                 <div class="sm:col-span-8">
-                    <label for="emp_razon_social" class="block text-xs font-medium text-slate-700 mb-1">
+                    <label id="lbl_emp_razon_social" for="emp_razon_social" class="block text-xs font-medium text-slate-700 mb-1">
                         Razón Social o Denominación Fiscal <span class="text-rose-600">*</span>
                     </label>
                     <input type="text" id="emp_razon_social" name="razon_social" required maxlength="200"

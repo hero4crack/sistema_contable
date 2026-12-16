@@ -153,7 +153,27 @@
         }
     }
 
-    function abrirModalNuevaEmpresa() {
+    function actualizarLabelsTipoEntidad() {
+        const sel = document.getElementById('emp_tipo_entidad');
+        const lbl = document.getElementById('lbl_emp_razon_social');
+        const inpRif = document.getElementById('emp_rif');
+        const inpRazon = document.getElementById('emp_razon_social');
+        if (!sel) return;
+        const esNatural = sel.value === 'PERSONA_NATURAL';
+        if (lbl) {
+            lbl.innerHTML = esNatural
+                ? 'Nombre Completo de la Persona Natural <span class="text-rose-600">*</span>'
+                : 'Razón Social o Denominación Fiscal <span class="text-rose-600">*</span>';
+        }
+        if (inpRif) {
+            inpRif.placeholder = esNatural ? 'V-12345678-0' : 'J-40123456-7';
+        }
+        if (inpRazon) {
+            inpRazon.placeholder = esNatural ? 'JUAN CARLOS PÉREZ GONZÁLEZ' : 'CORPORACIÓN VENEZOLANA DE SERVICIOS, C.A.';
+        }
+    }
+
+    function abrirModalNuevaEmpresa(tipo = 'EMPRESA') {
         const modal = document.getElementById('modalEmpresaForm');
         const form = document.getElementById('formEmpresaCliente');
         if (!modal || !form) return;
@@ -161,9 +181,20 @@
         form.reset();
         resetearPreviewLogoEmpresa(null);
         document.getElementById('emp_id').value = '0';
-        document.getElementById('tituloModalEmpresa').textContent = 'Registrar Nueva Empresa Cliente';
-        document.getElementById('subtituloModalEmpresa').textContent = 'Clonación automática de 179 cuentas del Plan de Cuentas Base activada';
-        document.getElementById('btnGuardarEmpresa').textContent = 'Crear Empresa y Clonar Plan de Cuentas';
+        const selTipo = document.getElementById('emp_tipo_entidad');
+        if (selTipo) {
+            selTipo.value = tipo === 'PERSONA_NATURAL' ? 'PERSONA_NATURAL' : 'EMPRESA';
+        }
+        actualizarLabelsTipoEntidad();
+
+        const esNatural = tipo === 'PERSONA_NATURAL';
+        document.getElementById('tituloModalEmpresa').textContent = esNatural
+            ? 'Registrar Nueva Persona Natural'
+            : 'Registrar Nueva Empresa Cliente';
+        document.getElementById('subtituloModalEmpresa').textContent = 'Clonación automática del Plan de Cuentas Base activada';
+        document.getElementById('btnGuardarEmpresa').textContent = esNatural
+            ? 'Crear Persona Natural y Clonar Plan'
+            : 'Crear Empresa y Clonar Plan de Cuentas';
 
         modal.classList.remove('hidden');
         modal.classList.add('flex');
@@ -179,6 +210,11 @@
             const emp = res.empresa;
 
             document.getElementById('emp_id').value = emp.id;
+            const selTipo = document.getElementById('emp_tipo_entidad');
+            if (selTipo) {
+                selTipo.value = emp.tipo_entidad === 'PERSONA_NATURAL' ? 'PERSONA_NATURAL' : 'EMPRESA';
+            }
+            actualizarLabelsTipoEntidad();
             document.getElementById('emp_rif').value = emp.rif || '';
             document.getElementById('emp_razon_social').value = emp.razon_social || '';
             document.getElementById('emp_nombre_comercial').value = emp.nombre_comercial || '';
@@ -2191,6 +2227,7 @@
         cambiarEmpresaActiva,
         abrirModalNuevaEmpresa,
         abrirModalEditarEmpresa,
+        actualizarLabelsTipoEntidad,
         cerrarModalEmpresa,
         cambiarEstadoEmpresa,
         abrirModalPlanCuentas,
@@ -2244,6 +2281,12 @@
         if (formUsuario) {
             formUsuario.addEventListener('submit', async (e) => {
                 e.preventDefault();
+                const permisosObj = {};
+                document.querySelectorAll('.chk-permiso-usuario').forEach((chk) => {
+                    const key = chk.getAttribute('data-permiso');
+                    if (key) permisosObj[key] = chk.checked ? 1 : 0;
+                });
+
                 const payload = {
                     id: Number(document.getElementById('usr_id')?.value || 0),
                     nombre: document.getElementById('usr_nombre')?.value || '',
@@ -2251,13 +2294,7 @@
                     rol: document.getElementById('usr_rol')?.value || 'contador',
                     password: document.getElementById('usr_password')?.value || '',
                     activo: Number(document.getElementById('usr_activo')?.value || 1),
-                    permisos: {
-                        empresas: document.getElementById('perm_empresas')?.checked ? 1 : 0,
-                        contabilidad: document.getElementById('perm_contabilidad')?.checked ? 1 : 0,
-                        tributario: document.getElementById('perm_tributario')?.checked ? 1 : 0,
-                        nomina: document.getElementById('perm_nomina')?.checked ? 1 : 0,
-                        anular: document.getElementById('perm_anular')?.checked ? 1 : 0
-                    }
+                    permisos: permisosObj
                 };
 
                 try {
@@ -2310,11 +2347,10 @@
                 document.getElementById('usr_password').value = '';
 
                 const p = u.permisos || {};
-                document.getElementById('perm_empresas').checked = Boolean(p.empresas);
-                document.getElementById('perm_contabilidad').checked = Boolean(p.contabilidad);
-                document.getElementById('perm_tributario').checked = Boolean(p.tributario);
-                document.getElementById('perm_nomina').checked = Boolean(p.nomina);
-                document.getElementById('perm_anular').checked = Boolean(p.anular);
+                document.querySelectorAll('.chk-permiso-usuario').forEach((chk) => {
+                    const key = chk.getAttribute('data-permiso');
+                    if (key) chk.checked = Boolean(p[key]);
+                });
             } catch (err) {
                 alertaSwal({ icon: 'error', title: 'Error', text: err.message });
                 return;
@@ -2340,25 +2376,22 @@
 
     function aplicarPermisosPorRol() {
         const rol = document.getElementById('usr_rol')?.value || 'contador';
-        if (rol === 'admin') {
-            document.getElementById('perm_empresas').checked = true;
-            document.getElementById('perm_contabilidad').checked = true;
-            document.getElementById('perm_tributario').checked = true;
-            document.getElementById('perm_nomina').checked = true;
-            document.getElementById('perm_anular').checked = true;
-        } else if (rol === 'contador') {
-            document.getElementById('perm_empresas').checked = true;
-            document.getElementById('perm_contabilidad').checked = true;
-            document.getElementById('perm_tributario').checked = true;
-            document.getElementById('perm_nomina').checked = true;
-            document.getElementById('perm_anular').checked = true;
-        } else {
-            document.getElementById('perm_empresas').checked = false;
-            document.getElementById('perm_contabilidad').checked = true;
-            document.getElementById('perm_tributario').checked = true;
-            document.getElementById('perm_nomina').checked = false;
-            document.getElementById('perm_anular').checked = false;
-        }
+        const defaults = {
+            admin: ['empresas', 'plan_cuentas', 'contabilidad', 'tributario', 'bancos', 'nomina', 'deberes', 'divisas', 'exportar', 'anular', 'auditoria', 'respaldos'],
+            contador: ['empresas', 'plan_cuentas', 'contabilidad', 'tributario', 'bancos', 'nomina', 'deberes', 'divisas', 'exportar', 'anular'],
+            asistente: ['contabilidad', 'tributario', 'bancos', 'deberes', 'exportar']
+        };
+        const activos = defaults[rol] || defaults.asistente;
+        document.querySelectorAll('.chk-permiso-usuario').forEach((chk) => {
+            const key = chk.getAttribute('data-permiso');
+            chk.checked = activos.includes(key);
+        });
+    }
+
+    function marcarTodosPermisos(estado) {
+        document.querySelectorAll('.chk-permiso-usuario').forEach((chk) => {
+            chk.checked = Boolean(estado);
+        });
     }
 
     async function cambiarEstadoUsuario(id, nuevoEstado, nombre) {
@@ -2413,6 +2446,7 @@
         abrirModalUsuario,
         cerrarModalUsuario,
         aplicarPermisosPorRol,
+        marcarTodosPermisos,
         cambiarEstadoUsuario
     };
 })();

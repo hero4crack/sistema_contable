@@ -78,6 +78,14 @@ final class DeberesFormalesModel
         if (!$colAct) {
             $this->db->exec("ALTER TABLE `deberes_formales` ADD COLUMN `activo` TINYINT(1) NOT NULL DEFAULT 1 AFTER `soporte_path`");
         }
+        $colUsr = $this->db->query("SHOW COLUMNS FROM `deberes_formales` LIKE 'usuario_portal'")->fetch();
+        if (!$colUsr) {
+            $this->db->exec("ALTER TABLE `deberes_formales` ADD COLUMN `usuario_portal` VARCHAR(120) NULL DEFAULT NULL AFTER `observacion`");
+        }
+        $colClv = $this->db->query("SHOW COLUMNS FROM `deberes_formales` LIKE 'clave_portal'")->fetch();
+        if (!$colClv) {
+            $this->db->exec("ALTER TABLE `deberes_formales` ADD COLUMN `clave_portal` VARCHAR(150) NULL DEFAULT NULL AFTER `usuario_portal`");
+        }
     }
 
     private function inicializarEmpresa(int $empresaId): void
@@ -146,12 +154,14 @@ final class DeberesFormalesModel
 
     public function guardarObligacion(int $empresaId, array $datos): void
     {
-        $codigo      = trim((string)($datos['codigo_obligacion'] ?? ''));
-        $estatus     = strtoupper(trim((string)($datos['estatus'] ?? 'POR_VERIFICAR')));
-        $fechaVenc   = trim((string)($datos['fecha_vencimiento'] ?? ''));
-        $fechaRenov  = trim((string)($datos['fecha_renovacion'] ?? ''));
-        $observacion = trim((string)($datos['observacion'] ?? ''));
-        $soportePath = trim((string)($datos['soporte_path'] ?? ''));
+        $codigo        = trim((string)($datos['codigo_obligacion'] ?? ''));
+        $estatus       = strtoupper(trim((string)($datos['estatus'] ?? 'POR_VERIFICAR')));
+        $fechaVenc     = trim((string)($datos['fecha_vencimiento'] ?? ''));
+        $fechaRenov    = trim((string)($datos['fecha_renovacion'] ?? ''));
+        $observacion   = trim((string)($datos['observacion'] ?? ''));
+        $usuarioPortal = trim((string)($datos['usuario_portal'] ?? ''));
+        $clavePortal   = trim((string)($datos['clave_portal'] ?? ''));
+        $soportePath   = trim((string)($datos['soporte_path'] ?? ''));
 
         $this->inicializarEmpresa($empresaId);
 
@@ -181,6 +191,8 @@ final class DeberesFormalesModel
                      fecha_vencimiento = :fecha_vencimiento,
                      fecha_renovacion = :fecha_renovacion,
                      observacion = :observacion,
+                     usuario_portal = :usuario_portal,
+                     clave_portal = :clave_portal,
                      soporte_path = :soporte_path
                  WHERE empresa_id = :empresa_id AND codigo_obligacion = :codigo'
             );
@@ -189,6 +201,8 @@ final class DeberesFormalesModel
                 ':fecha_vencimiento' => $fechaVenc !== '' ? $fechaVenc : null,
                 ':fecha_renovacion'  => $fechaRenov !== '' ? $fechaRenov : null,
                 ':observacion'       => $observacion !== '' ? mb_substr($observacion, 0, 255) : null,
+                ':usuario_portal'    => $usuarioPortal !== '' ? mb_substr($usuarioPortal, 0, 120) : null,
+                ':clave_portal'      => $clavePortal !== '' ? mb_substr($clavePortal, 0, 150) : null,
                 ':soporte_path'      => $soportePath,
                 ':empresa_id'        => $empresaId,
                 ':codigo'            => $codigo,
@@ -199,7 +213,9 @@ final class DeberesFormalesModel
                  SET estatus = :estatus,
                      fecha_vencimiento = :fecha_vencimiento,
                      fecha_renovacion = :fecha_renovacion,
-                     observacion = :observacion
+                     observacion = :observacion,
+                     usuario_portal = :usuario_portal,
+                     clave_portal = :clave_portal
                  WHERE empresa_id = :empresa_id AND codigo_obligacion = :codigo'
             );
             $stmt->execute([
@@ -207,6 +223,8 @@ final class DeberesFormalesModel
                 ':fecha_vencimiento' => $fechaVenc !== '' ? $fechaVenc : null,
                 ':fecha_renovacion'  => $fechaRenov !== '' ? $fechaRenov : null,
                 ':observacion'       => $observacion !== '' ? mb_substr($observacion, 0, 255) : null,
+                ':usuario_portal'    => $usuarioPortal !== '' ? mb_substr($usuarioPortal, 0, 120) : null,
+                ':clave_portal'      => $clavePortal !== '' ? mb_substr($clavePortal, 0, 150) : null,
                 ':empresa_id'        => $empresaId,
                 ':codigo'            => $codigo,
             ]);
@@ -215,11 +233,13 @@ final class DeberesFormalesModel
 
     public function agregarObligacion(int $empresaId, array $datos): string
     {
-        $nombre      = trim((string)($datos['nombre_obligacion'] ?? ''));
-        $periodicidad= trim((string)($datos['periodicidad'] ?? 'Mensual'));
-        $estatus     = strtoupper(trim((string)($datos['estatus'] ?? 'POR_VERIFICAR')));
-        $fechaVenc   = trim((string)($datos['fecha_vencimiento'] ?? ''));
-        $observacion = trim((string)($datos['observacion'] ?? ''));
+        $nombre        = trim((string)($datos['nombre_obligacion'] ?? ''));
+        $periodicidad  = trim((string)($datos['periodicidad'] ?? 'Mensual'));
+        $estatus       = strtoupper(trim((string)($datos['estatus'] ?? 'POR_VERIFICAR')));
+        $fechaVenc     = trim((string)($datos['fecha_vencimiento'] ?? ''));
+        $observacion   = trim((string)($datos['observacion'] ?? ''));
+        $usuarioPortal = trim((string)($datos['usuario_portal'] ?? ''));
+        $clavePortal   = trim((string)($datos['clave_portal'] ?? ''));
 
         if ($nombre === '') {
             throw new RuntimeException('Debe indicar el nombre del deber formal.');
@@ -240,7 +260,8 @@ final class DeberesFormalesModel
                 $stmtReact = $this->db->prepare(
                     'UPDATE deberes_formales
                      SET activo = 1, periodicidad = :periodicidad, estatus = :estatus,
-                         fecha_vencimiento = :fecha_vencimiento, observacion = :observacion
+                         fecha_vencimiento = :fecha_vencimiento, observacion = :observacion,
+                         usuario_portal = :usuario_portal, clave_portal = :clave_portal
                      WHERE empresa_id = :empresa_id AND codigo_obligacion = :codigo'
                 );
                 $stmtReact->execute([
@@ -248,6 +269,8 @@ final class DeberesFormalesModel
                     ':estatus'           => $estatus,
                     ':fecha_vencimiento' => $fechaVenc !== '' ? $fechaVenc : null,
                     ':observacion'       => $observacion !== '' ? mb_substr($observacion, 0, 255) : null,
+                    ':usuario_portal'    => $usuarioPortal !== '' ? mb_substr($usuarioPortal, 0, 120) : null,
+                    ':clave_portal'      => $clavePortal !== '' ? mb_substr($clavePortal, 0, 150) : null,
                     ':empresa_id'        => $empresaId,
                     ':codigo'            => $codBase,
                 ]);
@@ -258,8 +281,8 @@ final class DeberesFormalesModel
         $codigo = 'CUSTOM_' . strtoupper(bin2hex(random_bytes(4)));
         $stmt = $this->db->prepare(
             'INSERT INTO deberes_formales
-             (empresa_id, codigo_obligacion, nombre_obligacion, periodicidad, estatus, fecha_vencimiento, observacion, activo)
-             VALUES (:empresa_id, :codigo, :nombre, :periodicidad, :estatus, :fecha_vencimiento, :observacion, 1)'
+             (empresa_id, codigo_obligacion, nombre_obligacion, periodicidad, estatus, fecha_vencimiento, observacion, usuario_portal, clave_portal, activo)
+             VALUES (:empresa_id, :codigo, :nombre, :periodicidad, :estatus, :fecha_vencimiento, :observacion, :usuario_portal, :clave_portal, 1)'
         );
         $stmt->execute([
             ':empresa_id'        => $empresaId,
@@ -269,6 +292,8 @@ final class DeberesFormalesModel
             ':estatus'           => $estatus,
             ':fecha_vencimiento' => $fechaVenc !== '' ? $fechaVenc : null,
             ':observacion'       => $observacion !== '' ? mb_substr($observacion, 0, 255) : null,
+            ':usuario_portal'    => $usuarioPortal !== '' ? mb_substr($usuarioPortal, 0, 120) : null,
+            ':clave_portal'      => $clavePortal !== '' ? mb_substr($clavePortal, 0, 150) : null,
         ]);
 
         return $codigo;

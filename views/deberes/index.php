@@ -158,6 +158,7 @@ $badges = [
                             <th class="py-3 px-3">Estatus</th>
                             <th class="py-3 px-3">Últ. Renovación</th>
                             <th class="py-3 px-3">Próx. Vencimiento</th>
+                            <th class="py-3 px-3">Usuario / Clave Portal</th>
                             <th class="py-3 px-3">Observación / Soporte</th>
                             <th class="py-3 px-4 text-right no-print">Gestión</th>
                         </tr>
@@ -186,6 +187,38 @@ $badges = [
                                 </td>
                                 <td class="py-3 px-3 font-mono font-semibold text-slate-900 whitespace-nowrap">
                                     <?= !empty($ob['fecha_vencimiento']) ? e(date('d/m/Y', strtotime((string)$ob['fecha_vencimiento']))) : '—' ?>
+                                </td>
+                                <td class="py-3 px-3 text-[11px] whitespace-nowrap">
+                                    <?php
+                                    $uPortal = trim((string)($ob['usuario_portal'] ?? ''));
+                                    $cPortal = trim((string)($ob['clave_portal'] ?? ''));
+                                    ?>
+                                    <?php if ($uPortal !== '' || $cPortal !== ''): ?>
+                                        <div class="space-y-1">
+                                            <?php if ($uPortal !== ''): ?>
+                                                <div class="flex items-center gap-1.5">
+                                                    <span class="text-slate-400 font-semibold">Usr:</span>
+                                                    <span class="font-mono font-semibold text-slate-800"><?= e($uPortal) ?></span>
+                                                    <button type="button" onclick='copiarTextoDeber(<?= e(json_encode($uPortal)) ?>, "Usuario")'
+                                                            title="Copiar usuario"
+                                                            class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] text-slate-600 no-print">Copiar</button>
+                                                </div>
+                                            <?php endif; ?>
+                                            <?php if ($cPortal !== ''): ?>
+                                                <div class="flex items-center gap-1.5">
+                                                    <span class="text-slate-400 font-semibold">Clv:</span>
+                                                    <span class="clave-oculta font-mono text-slate-800" data-clave="<?= e($cPortal) ?>" data-visible="0">••••••••</span>
+                                                    <button type="button" onclick="toggleClaveFila(this)"
+                                                            class="px-1.5 py-0.5 rounded bg-amber-50 hover:bg-amber-100 border border-amber-200 text-[10px] text-amber-800 no-print">Ver</button>
+                                                    <button type="button" onclick='copiarTextoDeber(<?= e(json_encode($cPortal)) ?>, "Contraseña")'
+                                                            title="Copiar contraseña"
+                                                            class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] text-slate-600 no-print">Copiar</button>
+                                                </div>
+                                            <?php endif; ?>
+                                        </div>
+                                    <?php else: ?>
+                                        <span class="text-slate-400">Sin registrar</span>
+                                    <?php endif; ?>
                                 </td>
                                 <td class="py-3 px-3 text-slate-600">
                                     <div><?= e($ob['observacion'] ?: '—') ?></div>
@@ -259,6 +292,22 @@ $badges = [
                     <label class="block text-xs font-medium text-slate-700 mb-1">Próximo Vencimiento</label>
                     <input type="date" id="df_fecha" name="fecha_vencimiento" class="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-mono">
                 </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">Usuario del Portal</label>
+                    <input type="text" id="df_usuario_portal" name="usuario_portal" maxlength="120" autocomplete="off"
+                           placeholder="Ej: J123456789 / correo@empresa.com"
+                           class="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-mono">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">Contraseña del Portal</label>
+                    <div class="flex items-center gap-1.5">
+                        <input type="password" id="df_clave_portal" name="clave_portal" maxlength="150" autocomplete="new-password"
+                               placeholder="Clave de acceso"
+                               class="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-mono">
+                        <button type="button" onclick="toggleInputPassword('df_clave_portal', this)"
+                                class="px-2.5 py-2 rounded-xl text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300">Ver</button>
+                    </div>
+                </div>
                 <div class="sm:col-span-2">
                     <label class="block text-xs font-medium text-slate-700 mb-1">Observación / N° Planilla o Certificado</label>
                     <input type="text" id="df_obs" name="observacion" maxlength="255" placeholder="Ej. Pagado 2do trimestre / Certificado N° 4412"
@@ -290,6 +339,32 @@ $badges = [
         });
     };
 
+    window.toggleClaveFila = (btn) => {
+        const span = btn.previousElementSibling;
+        if (!span) return;
+        const visible = span.dataset.visible === '1';
+        span.textContent = visible ? '••••••••' : (span.dataset.clave || '');
+        span.dataset.visible = visible ? '0' : '1';
+        btn.textContent = visible ? 'Ver' : 'Ocultar';
+    };
+
+    window.toggleInputPassword = (inputId, btn) => {
+        const inp = document.getElementById(inputId);
+        if (!inp) return;
+        const isPass = inp.type === 'password';
+        inp.type = isPass ? 'text' : 'password';
+        btn.textContent = isPass ? 'Ocultar' : 'Ver';
+    };
+
+    window.copiarTextoDeber = async (texto, etiqueta) => {
+        try {
+            await navigator.clipboard.writeText(texto);
+            Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: `${etiqueta} copiado`, showConfirmButton: false, timer: 1300 });
+        } catch {
+            Swal.fire({ icon: 'info', title: etiqueta, text: texto });
+        }
+    };
+
     window.cerrarModalDeber = () => {
         const m = document.getElementById('modalDeberFormal');
         m.classList.add('hidden');
@@ -303,6 +378,12 @@ $badges = [
         document.getElementById('df_estatus').value = ob.estatus || 'POR_VERIFICAR';
         document.getElementById('df_renovacion').value = ob.fecha_renovacion || '';
         document.getElementById('df_fecha').value = ob.fecha_vencimiento || '';
+        document.getElementById('df_usuario_portal').value = ob.usuario_portal || '';
+        const inpClv = document.getElementById('df_clave_portal');
+        if (inpClv) {
+            inpClv.value = ob.clave_portal || '';
+            inpClv.type = 'password';
+        }
         document.getElementById('df_obs').value = ob.observacion || '';
         const inpSop = document.getElementById('df_soporte');
         if (inpSop) inpSop.value = '';
@@ -448,6 +529,18 @@ $badges = [
                     <input type="date" name="fecha_vencimiento" class="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-mono">
                 </div>
                 <div>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">Usuario del Portal</label>
+                    <input type="text" name="usuario_portal" maxlength="120" autocomplete="off"
+                           placeholder="Usuario o RIF del portal"
+                           class="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-mono">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">Contraseña del Portal</label>
+                    <input type="text" name="clave_portal" maxlength="150" autocomplete="off"
+                           placeholder="Contraseña de acceso"
+                           class="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-mono">
+                </div>
+                <div class="sm:col-span-2">
                     <label class="block text-xs font-medium text-slate-700 mb-1">Observación</label>
                     <input type="text" name="observacion" maxlength="255" placeholder="Organismo o detalle"
                            class="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs">

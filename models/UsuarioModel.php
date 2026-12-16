@@ -49,6 +49,22 @@ final class UsuarioModel
         }
     }
 
+    public const CATALOGO_PERMISOS = [
+        'empresas'     => 'Empresas y Personas Naturales',
+        'plan_cuentas' => 'Plan de Cuentas',
+        'contabilidad' => 'Contabilidad (Diario, Mayor y Estados)',
+        'tributario'   => 'Tributario SENIAT (Libros y Retenciones)',
+        'bancos'       => 'Bancos y Conciliaciones',
+        'nomina'       => 'Nómina LOTTT y Cestaticket',
+        'deberes'      => 'Deberes Formales y Claves de Portales',
+        'divisas'      => 'Control de Divisas / Tasa BCV',
+        'exportar'     => 'Exportar Excel e Imprimir Reportes',
+        'anular'       => 'Anular / Eliminar Registros',
+        'auditoria'    => 'Ver Bitácora de Auditoría',
+        'respaldos'    => 'Respaldos y Restauración BD',
+        'usuarios'     => 'Administrar Usuarios y Permisos',
+    ];
+
     /**
      * Devuelve el mapa de permisos por defecto según el rol
      */
@@ -57,29 +73,50 @@ final class UsuarioModel
         if ($rol === 'admin') {
             return [
                 'empresas'     => true,
+                'plan_cuentas' => true,
                 'contabilidad' => true,
                 'tributario'   => true,
+                'bancos'       => true,
                 'nomina'       => true,
+                'deberes'      => true,
+                'divisas'      => true,
+                'exportar'     => true,
                 'anular'       => true,
+                'auditoria'    => true,
+                'respaldos'    => true,
                 'usuarios'     => true,
             ];
         }
         if ($rol === 'contador') {
             return [
                 'empresas'     => true,
+                'plan_cuentas' => true,
                 'contabilidad' => true,
                 'tributario'   => true,
+                'bancos'       => true,
                 'nomina'       => true,
+                'deberes'      => true,
+                'divisas'      => true,
+                'exportar'     => true,
                 'anular'       => true,
+                'auditoria'    => false,
+                'respaldos'    => false,
                 'usuarios'     => false,
             ];
         }
         return [
             'empresas'     => false,
+            'plan_cuentas' => false,
             'contabilidad' => true,
             'tributario'   => true,
+            'bancos'       => true,
             'nomina'       => false,
+            'deberes'      => true,
+            'divisas'      => false,
+            'exportar'     => true,
             'anular'       => false,
+            'auditoria'    => false,
+            'respaldos'    => false,
             'usuarios'     => false,
         ];
     }
@@ -251,12 +288,15 @@ final class UsuarioModel
                 $permisosFinal[$k] = true;
             }
         } else {
-            foreach (['empresas', 'contabilidad', 'tributario', 'nomina', 'anular'] as $clavePerm) {
+            foreach (array_keys(self::CATALOGO_PERMISOS) as $clavePerm) {
+                if ($clavePerm === 'usuarios') {
+                    $permisosFinal['usuarios'] = false;
+                    continue;
+                }
                 if (array_key_exists($clavePerm, $permisosInput)) {
                     $permisosFinal[$clavePerm] = !empty($permisosInput[$clavePerm]);
                 }
             }
-            $permisosFinal['usuarios'] = false;
         }
         $permisosJson = json_encode($permisosFinal, JSON_UNESCAPED_UNICODE);
 
